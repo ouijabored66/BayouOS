@@ -1,0 +1,7 @@
+m0/
+distro/work/
+distro/out/
+build-run.log
+*.qcow2
+*.iso
+*.img

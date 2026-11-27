@@ -1,0 +1,326 @@
+# BayouOS BUILD-LOG — Muse Code builder on pikadesktop
+
+## 2026-11-26 ~19:00 UTC — Start, spec read, recon
+
+- Read `bayouos-spec.md` (v1.0) and `build-spec.md` (v0.3) completely before acting.
+- Scope tonight: M0 first (gates everything), then M1 only if M0 passes, M2/M3 only if M1 passes.
+- Workspace: `~/bayouos/` (391 GB free, 16 cores, 31 GB RAM per spec; host is PikaOS 4).
+- Git repo exists at `~/bayouos/.git` but has **zero commits** — will commit definitions before building (spec §9).
+
+### Environment deviations from the brief (verified, not assumed)
+- `sudo -n true` FAILS: `sudo: The "no new privileges" flag is set` — no host root, so no `apt install`.
+  Plan: userland tooling only (`apt-get download` + `dpkg-deb -x` under `~/bayouos/`).
+- `/dev/kvm` absent (CPU has `svm` flag, but no device node and no root to create/load it).
+  Plan: QEMU TCG (software emulation) instead of KVM. Slow but functional for the spike.
+- `qemu-system-x86_64` NOT installed (only `qemu-img/qemu-nbd` from qemu-utils). No OVMF on host.
+  Plan: fetch .debs into workspace and run extracted binaries; SeaBIOS from the qemu package covers
+  M0 (UEFI/OVMF needed only for M1 ISO boot proof).
+- Network: raw sockets blocked (`ping` fails), but HTTPS via proxy works (`curl https://archlinux.org` → 200).
+  All fetches must go through the proxy (http/https only).
+
+### Plan for M0
+1. Userland `qemu-system-x86_64` under `~/bayouos/.tools/`.
+2. Minimal Arch (Btrfs) VM on a qcow2 disk under `~/bayouos/m0/`, installed via arch-bootstrap/pacstrap equivalent.
+3. Bedrock hijack + `brl fetch debian` (sid) in the VM.
+4. Hand-rolled ArkDep-style deployment layout (say so in log if ArkDep itself fights the VM).
+5. Second deployment + switch + reboot; verify `brl list`, pacman, apt .deb-only install, ro-root on both sides.
+
+## Restart — 2026-11-26 20:00 CST (Lumen)
+
+Previous session stalled silently (~85 min, no output, 0% CPU) and was stopped at ouijabored66's direction. Builder relaunched with the same brief; log-before-each-stage instruction added.
+
+## 2026-11-27 02:00 UTC — M0 START (builder session 01a21abb)
+
+- Read `BRIEF.md` completely (incl. Lumen Correction 2026-11-26 18:36) and `bayouos-spec.md` v1.0 fully before acting. Scope: M0 first, gates everything; M1 only if M0 passes; M2/M3 only if M1 passes. Boundaries: VM + `~/bayouos/` only, no host-OS modification beyond build tooling, no physical disks/Claw/Windows, no host reboot.
+- Env verification (this session, sandboxed — outputs, not assumptions):
+  - `date -u` = 2026-11-27 02:00 UTC.
+  - `sudo -n true` FAILS: `The "no new privileges" flag is set` (exit 1). Matches prior run's finding; brief's apt pre-approval cannot execute without sudo in this sandbox. Plan: userland tooling (`.deb` extract under `~/bayouos/.tools/`); escalated apt only if user approves.
+  - `/dev/kvm` NOT visible in this sandbox's /dev (only core/fd/full/null/ptmx/pts/random/shm/stderr/stdin/stdout/tty/urandom/zero). BUT host `lsmod` shows `kvm_amd` + `kvm` loaded — host kernel has KVM. Sandbox /dev is restricted, so prior "absent" readings (mine now, previous run's) describe the sandbox, not the host. Lumen's host-side `KVM-OPEN-OK` test stands unless disproven.
+  - CPU flags include `svm` (AMD virtualization present).
+  - Proxy env set (http/https via 127.0.0.1:41473); raw sockets expected blocked per prior run.
+  - `qemu-img` 11.0.2 present on host PATH; `qemu-system-x86_64` NOT installed. Prior run staged `qemu-system-x86_1%3a11.0.2+ds-2_amd64.deb` (12.5 MB) + partial `qemu-sys/` extract in `.tools/`.
+  - `~/bayouos/m0/` empty; git repo has zero commits.
+- M0 plan: (1) verify host /dev/kvm + sudo via one escalated probe; (2) finish userland qemu-system-x86_64 extract; (3) qcow2 disk + minimal Arch (Btrfs) VM install; (4) Bedrock hijack + `brl fetch debian` (sid); (5) hand-rolled ArkDep-style deployment layout (will disclose substitution); (6) second deployment, switch, reboot; (7) verify brl/pacman/apt/ro-root both sides. M0-START logged BEFORE any stage work.
+
+## Restart 2 — 2026-11-26 20:28 CST (Lumen)
+
+Second silent stall (~27 min, 0% CPU, no log writes after M0 START). Relaunched at ouijabored66's direction with hard rules: sandbox-only, no escalation requests ever, TCG emulation, HOST-ACTION NEEDED protocol instead of waiting.
+
+## 2026-11-27 02:28 UTC — M0 START (builder session 01a21ad5, sandbox-only run)
+- Read BRIEF.md completely (incl. Correction 2026-11-26 18:36) and bayouos-spec.md v1.0 fully before acting. Scope: M0 gates everything; M1 only if M0 passes; M2/M3 only if M1 passes. Boundaries: VM + ~/bayouos/ only.
+- Hard rules for this run: sandbox-only, NEVER request escalated/outside-sandbox execution, TCG only (/dev/kvm + sudo NOT available by design of this run — Correction's KVM/apt route is host-side, not attempted here). If blocked: HOST-ACTION NEEDED entry, then continue or end cleanly. No stalls.
+- Env (this session): date 2026-11-27 02:28 UTC; /dev has no kvm (expected under these rules); proxy http/https via 127.0.0.1:34099; qemu-img 11.0.2 on PATH, qemu-system-x86_64 not on PATH; .tools/ has partial qemu-sys extract (usr/ only) + one .deb; m0/ empty; git zero commits.
+- M0-START logged BEFORE any stage work.
+
+## 2026-11-27 02:30 UTC — M0 stage 1 START: userland qemu-system-x86_64 under .tools/ (TCG)
+- Goal: extracted qemu-system-x86_64 runnable inside sandbox, no apt/sudo.
+
+## SPEC UPDATE — 2026-11-26 20:29 CST (Lumen, from ouijabored66)
+
+Spec section 8 updated: Chromium is the preinstalled default browser; default theme is ChromeOS-dark (com.github.vinceliuice.ChromeOS-dark + Tela-dark icons + Vimix cursors + Aurorae deco, matching ouijabored66's current desktop); default wallpaper is the swamp image on both profiles. Synced spec is at ~/bayouos/bayouos-spec.md.
+
+## 2026-11-27 02:38 UTC — M0 stage 1 RESULT: PASS (userland QEMU works, TCG available)
+- Extracted qemu-system-x86_64 11.0.2 + qemu-system-common/data, seabios, ipxe-qemu, libcapstone5, libfdt1, libpmem1, libslirp0, libvdeplug2t64, libndctl6, libdaxctl1 into ~/bayouos/.tools/root via apt-get download + dpkg-deb -x (no sudo, sandbox-safe).
+- `qemu-system-x86_64 --version` → 11.0.2 OK with LD_LIBRARY_PATH=.tools/root/usr/lib/x86_64-linux-gnu. `-accel help` lists tcg (+kvm/mshv/nitro present in binary but /dev/kvm absent in sandbox, so TCG per this run's rules).
+- Evidence: ldd shows zero missing libs.
+
+## 2026-11-27 02:38 UTC — M0 stage 2 START: TCG smoke test (bounded, no stall)
+- Goal: prove TCG executes a guest in this sandbox before committing to a full Arch install. Every QEMU run wrapped in `timeout`.
+
+## SPEC UPDATE 2 — 2026-11-26 20:32 CST (Lumen, from ouijabored66)
+
+Spec section 8 updated: Thunderbird preinstalled as default mail client (both profiles); CD ripping tools K3b (GUI) + abcde (terminal) with cdparanoia/flac/lame/vorbis-tools; yt-dlp installed from the official GitHub release binary (pinned + checksum) with ffmpeg, for ouijabored66's own videos.
+
+## 2026-11-27 02:45 UTC — M0 stage 2 RESULT: PASS (TCG executes guests in sandbox)
+- Evidence: `qemu-system-x86_64 -accel tcg -M pc -m 256 -display none -serial stdio -nodefaults -L .tools/root/usr/share/qemu` (after copying seabios bios.bin + bios-256k.bin into qemu datadir) ran until killed by `timeout 20` (signal 15 = guest still executing, no crash/JIT block). Missing-fw errors before the fix, clean run after.
+- Wrapper note: run with LD_LIBRARY_PATH=.tools/root/usr/lib/x86_64-linux-gnu and -L .tools/root/usr/share/qemu.
+
+## 2026-11-27 02:45 UTC — M0 stage 3 START: minimal Arch (Btrfs) system for the spike
+- Plan: fetch archlinux-bootstrap tarball via proxy into ~/bayouos/m0/, extract to build the Arch base without a slow TCG installer boot; qcow2+Btrfs disk comes after. Bounded fetches only.
+
+## SPEC UPDATE 3 — 2026-11-26 20:33 CST (Lumen, from ouijabored66)
+
+Spec section 8 core list: tailscale installed by default (joins ouijabored66's tailnet post-install; no credentials in the image).
+
+## SPEC UPDATE 4 — 2026-11-26 20:34 CST (Lumen, approved by ouijabored66)
+
+Gap-fillers added to spec section 8: cups + gutenprint (printing), gwenview, okular, bluedevil, firewalld (on by default), ntfs-3g + exfatprogs, noto-fonts + noto-fonts-emoji, btrfs-assistant.
+
+## SPEC UPDATE 5 — 2026-11-26 20:35 CST (Lumen, from ouijabored66)
+
+Spec section 8.2: standing rule recorded — gaming tools are free only, no subscriptions or paid tiers for any preinstalled tool; full list audited and compliant.
+
+## SPEC UPDATE 6 — 2026-11-26 20:36 CST (Lumen, from ouijabored66)
+
+Spec section 8.2: Battle.net added — ships as a pre-staged Lutris installer (Bottles alternate), Wine/Proton under the hood; no native Linux client exists.
+
+## SPEC UPDATE 7 — 2026-11-26 20:37 CST (Lumen, from ouijabored66)
+
+Spec section 8: Konsole is the only terminal emulator in the image and the default terminal on both profiles.
+
+## SPEC UPDATE 8 — 2026-11-26 20:38 CST (Lumen, from ouijabored66)
+
+Spec section 8: gparted added for disk/partition management (ouijabored66's pick over KDE Partition Manager).
+
+## SPEC UPDATE 9 — 2026-11-26 20:39 CST (Lumen, from ouijabored66)
+
+Spec section 8 media tools: Free Radio added — Cider desktop app + ouijabored66's Free Radio plugin (github.com/ouijabored66/Cider-4-Radio-Plugin, pinned release) preinstalled.
+
+## SPEC UPDATE 10 — 2026-11-26 20:40 CST (Lumen, from ouijabored66)
+
+Spec section 8: official Grok Bot desktop app added — installed at image time from the official Linux installer (downloads.cursor.com stable, pinned).
+
+## SPEC UPDATE 11 — 2026-11-26 20:41 CST (Lumen, from ouijabored66)
+
+Spec section 8: Bitwarden preinstalled as the default password manager (both profiles).
+
+## SPEC UPDATE 12 — 2026-11-26 20:42 CST (Lumen, from ouijabored66)
+
+Spec section 8: Cider is the default music app/service on both profiles (with the Free Radio plugin preinstalled).
+
+## SPEC UPDATE 13 — 2026-11-26 20:43 CST (Lumen, from ouijabored66)
+
+Spec section 8: NoMachine (free edition, official Linux package) preinstalled on both profiles for remote desktop.
+
+## 2026-11-27 02:55 UTC — M0 stage 3 RESULT: PASS (Arch bootstrap verified + extracted)
+- Fetched archlinux-bootstrap-2026.11.01-x86_64.tar.zst (127,575,204 bytes) from mirror.rackspace via proxy (~630 kB/s avg; archlinux.org direct = 403 via this proxy, noted).
+- sha256 `655bc99849b80859173fa39338a6c910185e952173f6a1a61526cfa34ab8339c` matches published sha256sums.txt. Extracted to ~/bayouos/m0/root.x86_64 (615 MB, pacman + mirrorlist present).
+- 354 extract errors ALL confined to etc/ca-certificates/extracted/cadir/ (hash-dir symlinks); main bundles (tls-ca-bundle.pem, ca-bundle.trust.crt, /etc/ssl/certs ×357) intact. Cosmetic; regenerable later. Non-blocking.
+
+## 2026-11-27 02:56 UTC — M0 stage 4 START: Arch userland + pacman via proot (sandbox, no arch-chroot mounts)
+- Plan: userland proot for chroot-equivalent; pacman-key init; pacman -Sy; install minimal set. Bounded steps only.
+
+## SPEC UPDATE 14 — 2026-11-26 20:44 CST (Lumen, from ouijabored66)
+
+Spec section 8.2: Greenlight (Flatpak) and GeForce NOW (Chromium web-app launcher for play.geforcenow.com) added to cloud gaming.
+
+## SPEC UPDATE 15 — 2026-11-26 20:45 CST (Lumen, from ouijabored66)
+
+Spec section 8: KolourPaint preinstalled as the default paint app (both profiles).
+
+## 2026-11-27 02:58 UTC — M0 stage 4 RESULT: PASS (Arch userland + pacman fully working, sandbox)
+- proot unusable here (ptrace blocked: TRACEME Operation not permitted) — documented, abandoned.
+- fakeroot-sysv (userland .deb) + `pacman --root/--config/--dbpath/--cachedir/--gpgdir` works: `pacman --version` → 7.1.0/libalpm 16.0.1.
+- Keyring without gpg-agent (AF_UNIX bind blocked → agent can't start): imported 182 Arch keys + ownertrust with HOST gpg into fresh homedir, installed as $ARCHROOT/etc/pacman.d/gnupg/{pubring.kbx,trustdb.gpg,gpg.conf}. Evidence: `-Sy` synced core.db (130,499 B) + extra.db (9,058,461 B); `-Sl core` and `-Si pacman` answer correctly.
+- Sandbox config at ~/bayouos/m0/pacman-m0.conf (absolute mirrorlist Include, DownloadUser commented). Helpers: .tools/arch-pacman.sh, arch-run.sh, arch-key.sh, qemu-run.sh.
+
+## 2026-11-27 02:59 UTC — M0 stage 5 START: install bootable Arch set into the root
+- Target: base + linux + btrfs-progs (+ grub later) via arch-pacman.sh -S. Bounded fetches; will time-box.
+
+## SPEC UPDATE 16 — 2026-11-26 20:46 CST (Lumen, from ouijabored66)
+
+Spec section 8: isoimagewriter (KDE ISO Image Writer) added — USB ISO writer preinstalled.
+
+## DECISION — 2026-11-26 20:55 CST (Lumen, from ouijabored66)
+
+Fallback pre-decided by ouijabored66: if the M0 Bedrock x immutable gating test fails, drop IMMUTABILITY and keep Bedrock Arch with the native Debian stratum. On failure: log the evidence and end the run; Lumen relaunches on the fallback design. Spec section 12 and BRIEF.md updated.
+
+## 2026-11-27 03:20 UTC — M0 stage 5 note: sandbox GPG limits found (evidence)
+- AF_UNIX sockets blocked sandbox-wide (python socket bind → PermissionError; AF_INET loopback OK). Consequences: gpg-agent can never start → no pacman-key --init/--populate/--lsign, no keygen, ever, in this sandbox. proot dead (no ptrace), arch-chroot mounts unavailable — fakeroot + pacman --root is the working path.
+- Hand-built keyring (182 Arch keys + ultimate ownertrust on the 5 master fingerprints from archlinux-trusted) verifies modern-key packages (Pierre Schmitz: Good [full]) but alpm/gpgme rejects packages signed by SHA1-era keys (Tobias Powalowski btrfs-progs: split [unknown]/[full] uids; lzo similar). Upstream repairs this via lsign (needs agent). Import was rebuilt with --allow-weak-key-signatures; still split.
+- Also found: Arch bootstrap's default gpg.conf `disable-scdaemon` is rejected as invalid option by BOTH host and Arch gpg 2.4 here (option removed in 2.4); gpgdir uses minimal gpg.conf now. And gpgv uses trustedkeys.gpg, not pubring.kbx — my earlier manual gpgv NO_PUBKEY readings were testing the wrong keyring; `gpg --verify` is the valid oracle.
+- DECISION (throwaway-spike-only deviation, logged): SigLevel = Never in ~/bayouos/m0/pacman-m0.conf for package installs in this sandbox. Authenticity rests on TLS fetches + a post-install sha256-vs-sync-DB verification pass (scripted below). Real builds must use proper keyring+lsign (host-side). Continuing toward a bootable Arch root for the host-side handoff.
+
+## 2026-11-27 04:00 UTC — M0 stage 5 note: hand-built boot image (mkinitcpio needs chroot)
+- mkinitcpio's add_* file functions read host-absolute paths (no sysroot support without chroot); fakechroot defeated by nested path-translation issues in this sandbox. Built minimal initramfs by hand instead: Arch busybox (148 applets) + real mount/umount/kmod/switch_root + lib closures + 9p module chain (virtio transport is builtin) + hand-written /init mounting 9p hostroot. Packed as ~/bayouos/m0/initramfs-m0.img (23 MB cpio) with vmlinuz-linux from the installed linux 7.3.6.arch1-1.
+- Attempting TCG boot now (bounded 120s).
+
+## 2026-11-27 04:10 UTC — M0 stage 5 RESULT: PASS (Arch boots under TCG, 9p root, shell)
+- Evidence: kernel 7.3.6 boots (EDD/KASLR/TDX lines), [m0-init] loads 9pnet_virtio + 9p, mounts hostroot, lists Arch root contents, switch_roots to bash → `[root@archlinux /]#` prompt. VM idle at shell until timeout kill. First Arch boot in the sandbox.
+
+## RELAUNCH (run 5) — 2026-11-26 21:46 CST (Lumen, at ouijabored66's direction)
+
+Previous session wedged on a Muse server_error retry loop (attempt 2/10, no output for ~10 min) after stage 5 PASS; stopped and relaunched with a resume brief: stages 1-5 stand, resume at stage 6 (Bedrock hijack + brl fetch debian).
+
+## 2026-11-27 04:35 UTC — M0 stage 6 START (builder session run 5 resume)
+- Resumed per run-5 brief: stages 1-5 stand (Arch root boots under TCG). Stage 6: Bedrock hijack + `brl fetch debian` (sid) in the VM, sandbox-only, TCG, timeout-wrapped. No escalation, no KVM/sudo designs.
+- First: verify root state, Bedrock installer fetch host-side (proxy), VM boot with slirp networking + guest proxy config.
+
+## 2026-11-27 04:50 UTC — M0 stage 6: automation + Bedrock 0.7.31 staged
+- Patched initramfs copy (initramfs-m0run.img, 23.6 MB, 230 cpio entries verified in Python) supporting `m0run=<script>` cmdline for non-interactive guest runs. Original initramfs-m0.img untouched.
+- New helper `.tools/qemu-m0.sh` (9p root + slirp net, serial→file, -no-reboot, 4G/4cpu TCG).
+- Fetched bedrock-linux-0.7.31-x86_64.sh (5.3 MB, latest release per GitHub API) into m0/ + guest /root/.
+- Hijack sanity pre-read: needs fuse (/dev/fuse + /proc/filesystems), sha1sum, xattrs, setcap, /sbin/init present, single "Not reversible!" stdin prompt (piped). No /boot/grub or btrfs in our VM, so those aborts don't apply. Risks: 9p xattr/setcap passthrough (host fs xattr OK; in-guest TBD).
+- Booting hijack run now (timeout 1500s).
+
+## DECISION — 2026-11-26 22:05 CST (ouijabored66, via Lumen)
+
+Immutability REMOVED from BayouOS by ouijabored66's direct order: retry Bedrock on the fallback design (mutable Bedrock Arch + native Debian sid stratum; /home Snapper stays). Run 5 stopped; run 6 relaunched on the revised BRIEF.md (M0 = Bedrock on a real qcow2 disk image — the 9p-root hijack failure is a rig limitation this design also routes around). Spec decision banner + section 12 updated; SPEC UPDATE 17.
+
+## 2026-11-27 04:15 UTC — M0 (fallback design) START (builder session run 6 resume)
+- Read BRIEF.md (design-change note 22:05 CST), bayouos-spec.md v1.0 (decision banner), and FULL BUILD-LOG.md (lines 1-188) before acting. Scope: M0 fallback spike only (Bedrock on Arch, mutable, real qcow2 disk); M1 only if M0 passes. Boundaries: VM + ~/bayouos/ only, no host-OS modification, no physical disks/Claw/Windows, no host reboot.
+- Hard rules: sandbox-only, NEVER escalated/outside-sandbox, TCG only; HOST-ACTION NEEDED + continue/end if blocked; log BEFORE each stage and after each result.
+- Inherited state (reused, not rebuilt): stages 1-5 PASS (userland QEMU 11.0.2 TCG, Arch root bootstrapped, fakeroot+pacman --root, hand-built initramfs boots to shell under TCG); run-5 m0run automation (initramfs-m0run.img + qemu-m0.sh); Bedrock 0.7.31 installer staged at m0/bedrock-linux-0.7.31-x86_64.sh. Stage 6 hijack on 9p root FAILED per DECISION entry + BRIEF (sanity: "Unable to write to root filesystem"); new M0 starts from a REAL qcow2 disk image per BRIEF. M0-START logged BEFORE any stage work.
+
+## 2026-11-27 04:20 UTC — M0-fallback stage 1 START: real qcow2 disk image
+- Plan (per BRIEF): blank qcow2 host-side (qemu-img works in sandbox); mkfs + copy in-guest (guest is root); boot from disk via direct kernel boot; hijack the writable disk root; brl fetch debian sid; reboot into Bedrock init; verify.
+- Env this run: proxy 127.0.0.1:34741 (guest-visible as 10.0.2.2:34741); qemu-img + mke2fs/mkfs.ext4/mkfs.btrfs + parted all present host-side; 389G free; root.x86_64 = 1021M with vmlinuz-linux + initramfs-linux.img in boot/.
+
+## 2026-11-27 04:35 UTC — M0-fallback stage 1 note: disk image + copy tooling ready
+- Created 20G qcow2 at m0/disk.qcow2 (sparse, 193K on disk).
+- Extracted initramfs-m0run.img fully (229 entries + TRAILER, padding rule = pad header+name and file data to 4B); wrote new /init adding `rootdisk=<dev>` (ext4) + `m0init=<prog>` cmdline support, 9p path unchanged; repacked as m0/initramfs-m0disk.img (23.6 MB, verified re-parse + rootdisk string present).
+- Guest script m0/root.x86_64/root/guest-stage7-disk.sh: mkfs.ext4 whole /dev/vda (no partition table — direct kernel boot needs none), tar-copy of 9p root (excl. proc/sys/dev/mnt/tmp/run), skeleton dirs, write test, poweroff. Helper .tools/qemu-m0disk-copy.sh (9p root + virtio disk attached).
+- Copy stage uses the NEW initramfs in 9p mode (regression-tests the repack too).
+
+## 2026-11-27 04:45 UTC — M0-fallback stage 1 RESULT: PASS (one-file caveat, fixup planned)
+- Evidence (m0/stage7-disk-console.log): /dev/vda visible in-guest; mkfs.ext4 exit 0 (20G, UUID 73b403ca); mount exit 0; tar copy 1002M, DISK-WRITE-OK, df 6% used; /root/bedrock installer present on disk; poweroff clean. New initramfs-m0disk.img boots in 9p mode (repack regression OK).
+- Caveat: tar TAR-EXIT:2 — one file unreadable over 9p: ./usr/lib/dbus-daemon-launch-helper (Permission denied). Fixup: disk-boot with 9p share attached, copy that file from the share, stat-compare. Next: stage 2 (disk boot + fixup + boot verification).
+
+## RELAUNCH (run 7) — 2026-11-26 22:20 CST (Lumen, at ouijabored66's direction)
+
+Run 6 went silent after the M0-fallback stage 1 PASS (~8 min: no log entries, no file activity, no VM, idle CPU; no error signature in build-run.log). Stopped and relaunched with a resume brief: stage 1 PASS stands (disk.qcow2 populated, DISK-WRITE-OK), resume at stage 2 (disk boot + one-file fixup), then hijack, brl fetch debian, reboot verification, M0 verdict.
+
+## BUILDER SWITCH — 2026-11-26 22:22 CST (Lumen, at ouijabored66's direction)
+
+Muse Code exhausted its subscription usage window (429; resets 23:33 CST; muse usage: window 100%, weekly 33%). Run 7 never started. Per ouijabored66's order, Grok CLI resumes the build from M0-fallback stage 2 under ~/bayouos/GROK-RESUME.md (host-side builder: KVM available, normal host tooling). Muse run-7 prompt remains staged at BUILD-PROMPT.md for a later handback if needed.
+
+## 2026-11-27 04:23 UTC — M0-fallback stage 2 START (builder: Grok, resume)
+- Read GROK-RESUME.md, BRIEF.md (22:05 CST: immutability removed; mutable Bedrock Arch + native Debian sid), and full BUILD-LOG.md before acting. Stage 1 PASS stands (m0/disk.qcow2, DISK-WRITE-OK, installer at /root/). Not redoing finished stages.
+- This builder is host-side (ouijabored66, not the Muse sandbox). Verified this session: `sudo -n true` OK; `/dev/kvm` present (crw-rw---- root:kvm, ouijabored66 ACL); `qemu-system-x86_64` not on PATH (will install host qemu-system-x86 + ovmf, pre-approved build tooling). Userland QEMU 11.0.2 remains at .tools/ as fallback.
+- Stage 2 plan: KVM boot of disk.qcow2 via initramfs-m0disk.img `rootdisk=/dev/vda`, 9p share attached only for the one-file fixup of `/usr/lib/dbus-daemon-launch-helper`, stat-compare, then a standalone disk boot (no 9p) to a shell.
+
+## 2026-11-27 04:30 UTC — M0-fallback stage 2 note: booting disk for fixup
+- Host direct HTTPS works (curl archlinux.org HTTP/2 200, no proxy env in this session). KVM smoke with userland qemu-system-x86_64 stayed up until timeout (exit 124), so -accel kvm works. Host qemu-system-x86_64 still not installed; using .tools/qemu-run.sh + kvm.
+- dbus-daemon-launch-helper on the 9p tree was mode 0110 (owner ouijabored66, not readable by the qemu user). `sudo chmod u+r` → mode 510 so 9p security_model=none can read it. sha256 a24a2819a2bd14926e5b849cee65947a6f8e5cc31b3b2e44e0e2a3b6d0f65f95 matches the dbus 1.16.2-2 mtree.
+- initramfs-m0disk.img: added cmdline `m0share` (mount 9p at /mnt/host on a disk root; copy a missing m0run script from the share). Previous image saved as initramfs-m0disk.img.pre-m0share. Source: m0/init-m0disk.sh.
+- Launching KVM boot: rootdisk=/dev/vda m0share m0run=/root/guest-stage2-fixup.sh, 9p share attached. Log: m0/stage2-fixup-console.log.
+
+## 2026-11-27 04:33 UTC — M0-fallback stage 2 RESULT: PASS
+- Fixup boot (KVM, rootdisk=/dev/vda, m0share, m0run=guest-stage2-fixup.sh). Evidence m0/stage2-fixup-console.log:
+  - disk mount exit 0; root `/dev/vda ext4 /`; 9p only at /mnt/host.
+  - copied `/usr/lib/dbus-daemon-launch-helper` from the share. SIZE-MATCH 148624. SHA-MATCH-SRC and SHA-MATCH-MTREE `a24a2819a2bd14926e5b849cee65947a6f8e5cc31b3b2e44e0e2a3b6d0f65f95`. Final mode 4110 root:dbus (gid 81), matching the dbus 1.16.2-2 mtree mode.
+  - WRITE-OK, BASH-SHELL-OK (uid 0), CURL-DIRECT 200 to https://archlinux.org (guest slirp, DNS 10.0.2.3; no proxy required on this host).
+  - Also wrote /etc/fstab (`/dev/vda / ext4`) and default.target → multi-user.target. Guest resolv.conf set to nameserver 10.0.2.3 (the copied file had pointed at the host Tailscale DNS).
+- Standalone boot (no 9p device). Evidence m0/stage2-standalone-console.log:
+  - NINEP-ABSENT, ROOT-IS-VDA, HELPER-SHA matches mtree, HELPER-STAT `4110 0:81 148624`, WRITE-OK, BASH-SHELL-OK, STANDALONE-SHELL-OK, then sysrq Power Off.
+  - After poweroff the guest hit a virtio I/O error and a kernel panic ("Attempted to kill init") because pid 1 continued into `/usr/bin/sleep` as the disk went away. QEMU stayed up until the 120s timeout (exit 124). The standalone script had already synced and printed STANDALONE-SHELL-OK; next boot will show whether the journal replay is clean. Later guest scripts will busy-loop after sysrq instead of calling sleep.
+- Share copy of the helper restored to mode 0110 after the guest read it.
+- Stage 2 PASS. Next: stage 3 Bedrock hijack on the disk.
+
+## 2026-11-27 04:33 UTC — M0-fallback stage 3 START: Bedrock hijack of the disk Arch system
+- Installer on the disk: /root/bedrock-linux-0.7.31-x86_64.sh (copied in stage 1). Confirmation piped: `Not reversible!`. Stratum name argument: arch.
+- Boot: KVM, rootdisk=/dev/vda, m0share only to inject the script, then the script umounts /mnt/host before the hijack so the root Bedrock sees is the ext4 disk. Log: m0/stage3-hijack-console.log.
+
+## 2026-11-27 04:36 UTC — M0-fallback stage 3 RESULT: PASS
+- KVM disk boot, 9p used only to inject the script, then umounted (UMOUNT-9P-OK, NINEP-ABSENT). Evidence m0/stage3-hijack-console.log.
+- FUSE-MOD-OK, /dev/fuse present, fuse in /proc/filesystems, ROOT-WRITE-OK. Installer and /sbin/init -> systemd present.
+- Piped `Not reversible!` into `sh /root/bedrock-linux-0.7.31-x86_64.sh --hijack arch`. Installer reached 6/6 (100%) Finalizing: "Reboot to complete installation". HIJACK-EXIT:0. BEDROCK-DIR-OK. /bedrock/bin/brl and /bedrock/libexec/brl-fetch present. `brl list` printed nothing (strata are not enabled until the first Bedrock boot). QEMU exit 0, clean sysrq poweroff.
+- Stage 3 PASS.
+
+## 2026-11-27 04:36 UTC — M0-fallback stage 4 START: brl fetch debian (sid)
+- Guest command: `/bedrock/bin/brl fetch -r sid -m http://deb.debian.org/debian -n debian debian` (official flag form; stratum name debian, release sid).
+- KVM, rootdisk=/dev/vda, virtio-rng added. 9p only to inject the script, then umounted. Log: m0/stage4-fetch-console.log. This step downloads a Debian sid minbase plus locales-all; expecting many minutes.
+
+## 2026-11-27 04:37 UTC — M0-fallback stage 4 note: first fetch failed, retrying
+- Evidence m0/stage4-fetch-console.log: brl got as far as "Downloading Packages.gz" then `ERROR: Unable to determine calling stratum certificate file`, FETCH-EXIT:1. Bedrock's downloader (common-code download()) requires a CA bundle at a known path, owner root:root, mode matching `?44`. The Arch tree on disk is uid 1000 (9p/fakeroot populate) and the bundle realpath `/etc/ca-certificates/extracted/tls-ca-bundle.pem` is mode 444 but not root-owned. xattr warnings on `/bedrock/strata/bedrock` (`user.bedrock.arch`) were non-fatal. A partial `/bedrock/strata/debian` was created.
+- Retry: chown the on-disk tree to root:root (restore dbus-daemon-launch-helper to root:dbus mode 4110), chmod the CA bundle 644, remove the partial debian stratum, fetch again. initramfs now refreshes m0run from the 9p share when m0share is set.
+
+## 2026-11-27 04:41 UTC — M0-fallback stage 4 note: fetch retry 2
+- Cert fix worked (bundle root:root:644). Fetch then failed at step 11/18 "Running bootstrap software": `chroot: can't execute 'debootstrap': No such file or directory` (twice). FETCH-EXIT:1, partial stratum removed by brl's abort. Evidence m0/stage4-fetch-console.log.
+- Cause: brl extracts bootstrap debs without running maintainer scripts. Debian sid dash ships `/usr/bin/dash` and does not ship `/bin/sh`; debootstrap's shebang is `/bin/sh`, so exec returns ENOENT. Retry patches `/bedrock/share/brl-fetch/distros/debian` to link `/bin/sh` -> dash (or bash) before the chroot and to call `/usr/sbin/debootstrap` by absolute path.
+
+## 2026-11-27 04:44 UTC — M0-fallback stage 4 note: fetch retry 3 (defer show/enable)
+- /bin/sh link worked. debootstrap ran: valid sid Release signature, minbase unpacked, `apt-get update` hit sid, locales-all installed. Then step 17/18 Showing failed: `awk: can't open '/proc/1/root/bedrock/strata/bedrock/bedrock/cross/.bedrock-config-filesystem'`. That path is Bedrock's crossfs, created only once Bedrock init is pid 1. brl's error trap deleted the otherwise-complete stratum. Evidence m0/stage4-fetch-console.log.
+- Retry with `brl fetch -s -e` (do not show, do not enable) so the stratum is kept on disk. Stage 5's verify script will `brl show` and `brl enable` after the Bedrock init boot.
+
+## 2026-11-27 04:46 UTC — M0-fallback stage 4 RESULT: PASS
+- `brl fetch -r sid -m http://deb.debian.org/debian -n debian -s -e debian` exited 0. Console: "Successfully fetched a new debian stratum with name debian". `/bedrock/strata/debian` exists (17 entries at the top directory). FETCH-EXIT:0, DEBIAN-STRATUM-DIR-OK. Disk image grew to 2.2G. Evidence m0/stage4-fetch-console.log.
+- Show and enable were deferred (`-s -e`) because those steps require Bedrock's crossfs, which is created when Bedrock init is pid 1. The stage 5 verify script runs `brl show debian` and `brl enable debian` after that boot.
+- Stage 5 oneshot is enabled: `/etc/systemd/system/multi-user.target.wants/m0-verify.service`.
+- Stage 4 PASS.
+
+## 2026-11-27 04:46 UTC — M0-fallback stage 5 START: reboot into Bedrock init and verify
+- KVM boot of disk.qcow2, no 9p. Kernel cmdline includes `m0init=/sbin/init bedrock_init=arch:/sbin/init systemd.unit=multi-user.target` so Bedrock's meta-init is pid 1, skips the init menu, and hands off to arch systemd. The oneshot runs brl list, pacman, apt install cowsay, and a root write test, then poweroff. Log: m0/stage5-boot-console.log.
+
+## 2026-11-27 04:48 UTC — M0-fallback stage 5 note: Bedrock booted; serial log dropped the checks
+- First Bedrock-init boot reached multi-user. Evidence m0/stage5-boot-console.log: hijack completion, "Pivoting to arch", "Handing control off to arch:/sbin/init", systemd multi-user, root `/dev/vda[/bedrock/strata/arch] ext4 rw`. The verify oneshot started (`[stage5] verify start`, network 10.0.2.15, "show/enable debian") and the guest issued sysrq poweroff at t=46s. Later check lines never appeared on ttyS0 (agetty and systemd share that serial port). Re-running the same checks with the transcript on disk (`/root/m0-stage5.log` and `/bedrock/m0-stage5.log`).
+
+## 2026-11-27 04:58 UTC — M0-fallback stage 5 note: disk transcript recovered; deb-only package still open
+- Read-back of `/bedrock/m0-stage5.log` (m0/stage5-readlog-console.log, Fri Nov 27 04:55:17 UTC, pid1 `/sbin/init`): root `/dev/vda[/bedrock/strata/arch] ext4 rw,relatime`; eth0 10.0.2.15/24 default via 10.0.2.2; `brl enable debian` reported already enabled (first Bedrock boot enabled it); `brl list` shows arch, bedrock, debian (BRL-LIST-EXIT:0); `pacman -Q bash` = bash 5.3.20-1; pacman-key --init/--populate and `pacman -Sy` exit 0; `strat debian apt-get update` hit sid; cowsay 3.03+dfsg2-8 already installed and `/usr/games/cowsay bayouos-m0` ran (COWSAY-EXIT:0); ROOT-WRITABLE and USR-WRITABLE; STAGE5-VERIFY-END.
+- `pacman -Ss '^cowsay$'` matched (PACMAN-SEES-COWSAY), so cowsay is not .deb-only. Next boot reinstalls the verify script (now also installs and runs apt-listbugs) and rechecks. No qemu holds disk.qcow2.
+
+## 2026-11-27 05:02 UTC — M0-fallback stage 5 RESULT: PASS
+- Reinstalled the verify script (m0/stage5-install2-console.log: INSTALLED to /root, arch stratum, and hijacked stratum; STAGE5-INSTALL-END). The following kernel panic is the install script exec'ing /usr/bin/bash on the unpivoted root after sysrq; the copies had already synced.
+- Bedrock-init boot, no 9p (m0/stage5-verify2-console.log): "Enabling debian", "Handing control off to arch:/sbin/init", sysrq Power Off at t=37.6s, QEMU-EXIT:0.
+- Disk transcript m0/stage5-readlog2-console.log (`/bedrock/m0-stage5.log`), second run appended after the earlier cowsay run:
+  - `brl list`: arch, bedrock, debian. BRL-LIST-EXIT:0. `brl enable debian` returns "already enabled" (enabled on the first Bedrock boot).
+  - `pacman -Q bash` = bash 5.3.20-1 (PACMAN-Q-EXIT:0). pacman-key --init and --populate archlinux exit 0. `pacman -Sy` exit 0.
+  - cowsay is also in the Arch repos (PACMAN-SEES-COWSAY). It is not the .deb-only proof. `/usr/games/cowsay` from the debian stratum still runs.
+  - `pacman -Ss '^apt-listbugs$'` does not match (PACMAN-NO-LISTBUGS). `strat debian apt-get install -y apt-listbugs` installed apt-listbugs 0.1.49 plus its Debian dependencies (APT-LISTBUGS-INSTALL:0). postinst warned `systemctl: not found` inside the debian stratum; non-fatal. `apt-listbugs --help` printed its usage (APT-LISTBUGS-RUN:0).
+  - Root is writable: ROOT-WRITABLE and USR-WRITABLE on `/dev/vda[/bedrock/strata/arch] ext4 rw,relatime`. STAGE5-VERIFY-END.
+
+## 2026-11-27 05:02 UTC — M0 PASS
+- Fallback design is proven on ~/bayouos/m0/disk.qcow2: mutable Bedrock Linux 0.7.31, Arch stratum `arch` plus native Debian sid stratum `debian`, pacman and apt both work, a .deb-only package (apt-listbugs) installs and runs, root is writable. Evidence: m0/stage5-readlog2-console.log and the stage 2–4 console logs.
+- Continuing to M1 (archiso profile under ~/bayouos/distro/, UEFI QEMU boot). Installed-system target remains this mutable Bedrock design. ArkDep / read-only root stay out.
+
+## 2026-11-27 05:02 UTC — M1 START: archiso profile and bootable live ISO
+- Profile from spec §8/§9, with the 22:05 CST decision applied (no arkdep, no read-only deployment). Prove UEFI boot in QEMU.
+
+## 2026-11-27 05:12 UTC — M1 note: profile committed, mkarchiso starting
+- Profile `distro/archlive` committed as 79a0429 (definitions only). archiso 92, boot mode `uefi.systemd-boot`, kernel cmdline `console=ttyS0,115200 console=tty0`.
+- Repo packages from spec §8 that resolve in core/extra/multilib are in packages.x86_64 (three kernels, Plasma, Chromium, Thunderbird, Steam, K3b, and the rest of the repo set). Not in the official repos today, so deferred in distro/PACKAGES-DEFERRED.md: abcde, calamares, vkbasalt, lib32-vkbasalt, plus the AUR/Flatpak/upstream items (no arkdep).
+- Build chroot is m0/root.x86_64 (the 9p file source, not disk.qcow2). It was fully upgraded so archiso 92 could install, and pacman-key --populate archlinux succeeded. disk.qcow2 is unchanged.
+- mkarchiso work dir distro/work, output distro/out. Log distro/mkarchiso.log.
+
+## 2026-11-27 05:12 UTC — M1 note: first mkarchiso stopped, Vulkan providers pinned
+- pacman --noconfirm still asks which package provides `vulkan-driver` and `lib32-vulkan-driver`, and the default is nvidia-utils. Stopped that transaction before it installed the NVIDIA driver. linux-firmware-nvidia (the firmware split of linux-firmware) is a normal dependency and stays.
+- packages.x86_64 now also lists vulkan-radeon, lib32-vulkan-radeon, and lib32-vulkan-intel, next to the existing vulkan-intel. A `--print` of the transaction exits 0 with those four ICDs and no provider prompt.
+- Work dir cleared. Package cache kept. Restarting mkarchiso.
+
+## 2026-11-27 05:14 UTC — M1 note: provider defaults pinned, mkarchiso restarted
+- The second attempt got past the Vulkan choice and then accepted pacman's default provider for five more virtual packages: jack2 (not pipewire-jack), the Cosmic xdg portal, an Atkinson nerd font, plus iptables, qt6-multimedia-ffmpeg, and a random tesseract language. Stopped it during download. Cache kept.
+- packages.x86_64 now also pins pipewire-jack, iptables, qt6-multimedia-ffmpeg, ttf-nerd-fonts-symbols, xdg-desktop-portal-kde, and tesseract-data-eng. A full `pacman -S --print` of the list exits 0 with no provider prompt.
+- Restarting mkarchiso.
+
+## 2026-11-27 05:14 UTC — M1 note: ISO download in progress
+- The watcher that reported failure was looking at the stopped second build (pid 763318) because it read the pid file before the restart wrote pid 763568. The live mkarchiso is pid 763568: no provider prompt, transaction 1847 MiB, package cache 1.2 GB and growing, work dir not yet populated. ISO not built yet.
+
+## 2026-11-27 05:20 UTC — M1 note: mkarchiso package install failed, retrying
+- pacman aborted: rackspace returned 403 and refused byte-range resume; the synced database still named linux-firmware-cirrus 20261019, which every mirror now 404s. Fresh sync resolves that split to 20261124, which geo.mirror.pkgbuild.com serves. Mirror list is now geo.mirror.pkgbuild.com, mirrors.kernel.org, ftp.osuosl.org. Partial nvidia-utils downloads from the first attempt were removed. Work dir cleared. Retrying mkarchiso; the completed packages stay in the pacman cache.
+
+## 2026-11-27 05:31 UTC — M1 note: mirror stalled, retry with curl resume
+- The geo.mirror.pkgbuild.com sync was current (firmware 20261124) but pacman aborted the whole install when two signature files transferred at under 1 byte/s for 10 seconds. No ISO. Cached packages were kept.
+- Profile pacman.conf now sets DisableDownloadTimeout and a curl transfer command with resume and 10 retries. Next run downloads the package list with `pacman -Sw` up to 4 times, then mkarchiso.
+
+## 2026-11-27 05:40 UTC — M1 note: package download still running
+- mkarchiso pid 766532 is alive. Pacman cache is 3.0G. Latest marker: DOWNLOAD-ATTEMPT 1.
