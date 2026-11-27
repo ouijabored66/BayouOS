@@ -40,6 +40,8 @@ konsole
 lame
 lib32-gamemode
 lib32-mangohud
+lib32-vulkan-intel
+lib32-vulkan-radeon
 linux
 linux-firmware
 linux-headers
@@ -77,6 +79,7 @@ thermald
 thunderbird
 vorbis-tools
 vulkan-intel
+vulkan-radeon
 winetricks
 wireplumber
 wine
