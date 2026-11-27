@@ -1,5 +1,7 @@
 # PIN sign-in — decision point for ouijabored66 (spec §7.3)
 
+RESOLVED 2026-11-27 by the owner: option (a) — password-only for M2; the sound design below is approved for a later milestone (M5).
+
 Spec §7.3 asks for an optional 4–6 digit PIN, set at install time,
 accepted for SDDM login, lock screen, **and sudo/admin** (master
 credential), with **mandatory** attempt rate-limiting on every PIN

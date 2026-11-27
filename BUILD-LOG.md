@@ -419,3 +419,6 @@ ouijabored66 authorized the M2 round. Builder: Muse Code (usage window reset 23:
 ## HOST NOTE — 2026-11-27 ~01:15 CST (Lumen, host step 1)
 - build-aur.sh failed its first check: the snapshot sha256 recorded in distro/aur/PINNED was 60 chars (tail mistyped). Verified the vendored snapshot independently: real sha256 a6e6abef...b6d0f8f4 (prefix matches the record), PKGBUILD inside reads pkgver=3.4.2 pkgrel=2 and contains upstream sha 733bbbb0...bfdccc, and the vendored upstream tarball hashes to exactly 733bbbb0...bfdccc. Corrected the PINNED entry to the true hash and relaunched. No other pin affected (upstream field was a full 64).
 - Second fix (same note): the script compared PINNED version "3.4.2-2" against the PKGBUILD pkgver line alone (PKGBUILD splits pkgver=3.4.2 / pkgrel=2 — both verified by hand in the extracted snapshot). Patched the check to compare pkgver against the version part; pkgrel=2 confirmed manually. Relaunched.
+
+## DECISION — 2026-11-27 ~01:30 CST (owner, via Lumen)
+- PIN decision: option (a) — password-only sign-in stands for M2; the sound PIN design in distro/PIN-DECISION.md is approved for a later milestone (M5, paired with the Claw on-screen-keyboard work). Spec §7.3 stays as the target design; M2 ships the password path only, no weak PIN.
