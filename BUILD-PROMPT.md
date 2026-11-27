@@ -1,15 +1,70 @@
-RUN 7 — RESUME (fallback design). You are the BayouOS builder. Read ~/bayouos/BRIEF.md COMPLETELY first (it carries the 2026-11-26 22:05 CST design decision: immutability removed, mutable Bedrock is the design), then ~/bayouos/bayouos-spec.md, then the FULL ~/bayouos/BUILD-LOG.md.
+# BUILD-PROMPT (M2 run) — BayouOS M2: Calamares installer
 
-STATE YOU INHERIT (reuse, do not rebuild): The fallback-design M0 is underway. **M0-fallback stage 1 is PASS**: the Arch system now lives on a real disk image at ~/bayouos/m0/disk.qcow2 (20G ext4, populated in-guest by tar copy from the 9p root; DISK-WRITE-OK; the Bedrock 0.7.31 installer is present on the disk at /root/; evidence in m0/stage7-disk-console.log). Boot tooling: m0/initramfs-m0disk.img supports `rootdisk=<dev>` (boot from the ext4 disk) and `m0init=<prog>` / `m0run=<script>` scripted guest runs; helpers in ~/bayouos/.tools/ (qemu-m0disk-copy.sh and siblings). ONE KNOWN CAVEAT: /usr/lib/dbus-daemon-launch-helper did not copy over 9p (permission denied) — the planned fixup is to disk-boot with the 9p share attached, copy that one file from the share, and stat-compare it. All earlier assets and sandbox lessons stand (stages 1–5 of the original spike, the 9p-root hijack failure evidence, sandbox GPG/proot/chroot limits and the spike-only SigLevel=Never + sha256 deviation — do not re-investigate any of it). The previous session (run 6) went silent after logging the stage 1 PASS — no error, no activity — and was stopped by Lumen at ouijabored66's direction. Nothing it built is in doubt.
+You are Muse Code on pikadesktop, resuming as builder for BayouOS (ouijabored66's
+call, 2026-11-27 ~00:03 CST; your usage window reset at 23:33 CST). Grok
+built M0/M1/M3 to PASS and its run ended. M2 is the remaining milestone.
 
-RESUME AT M0-fallback STAGE 2: boot the VM from disk.qcow2 (rootdisk mode), apply the one-file fixup, and verify the disk system boots standalone to a shell. Then continue per the brief: stage 3 — Bedrock-hijack the disk-based Arch system; stage 4 — `brl fetch debian` (sid); stage 5 — reboot into the Bedrock init and verify (brl list shows arch + debian, pacman works, apt installs a .deb-only package natively and it runs, root writable), then log the **M0 PASS** or **M0 FAIL** verdict with evidence and, on PASS, continue to M1 as the brief allows. On FAIL: log the evidence in full and END the run.
+## Read first, in full
+1. ~/bayouos/BRIEF.md — scope, safety rules, milestone definitions.
+2. ~/bayouos/bayouos-spec.md — the design. For M2 especially: §6 graphics
+   (incl. the 2026-11-27 GPU scope: AMD + Intel only, NO NVIDIA drivers),
+   §7 (Btrfs layout + profiles), §7.3 (sign-in: password + optional PIN,
+   PIN is a master credential with mandatory rate-limiting), §8/§9.
+3. ~/bayouos/BUILD-LOG.md — everything proven so far, including how the
+   M1 ISO build was run (method, mirrors, the curl-resume download
+   hardening in the profile pacman.conf). Reuse that method and those
+   fixes; do not re-derive them.
 
-Your FIRST log entry this run: an "M0-fallback stage 2 START (builder session run 7 resume)" entry in ~/bayouos/BUILD-LOG.md before you begin. Log BEFORE each stage and after each result.
+## State you inherit
+- M0 PASS: mutable Bedrock Arch + native Debian sid stratum, proven on
+  ~/bayouos/m0/disk.qcow2.
+- M1 PASS: live ISO ~/bayouos/distro/out/bayouos-2026.11.27-x86_64.iso
+  (4.2 GB), UEFI-boot verified. It has NO graphical installer.
+- M3 PASS: update flow verified (pacman -Syu + apt update on the
+  Bedrock disk).
+- The archiso profile is ~/bayouos/distro/archlive (git-committed;
+  repo ~/bayouos is backed up to GitHub — commit your M2 work there).
 
-Scope (unchanged): VM/workspace only — never touch the host OS beyond build tooling, never physical disks, the Claw, or Windows, never reboot the host.
+## M2 task
+1. Get Calamares into the image. It is NOT in Arch's official repos;
+   build it from the AUR at image time and pin it, the same pattern the
+   profile already uses for other AUR packages. Its deps (kpmcore etc.)
+   are official-repo. No Chaotic-AUR or other third-party binary repos
+   unless you log why and there is no reasonable alternative.
+2. Configure Calamares per spec §7: the Btrfs subvolume layout (@,
+   @home with Snapper scoped to /home, @games, @home-cache,
+   @waydroid-home, @var, @swap with swapfile = RAM), the pre-hijacked
+   Bedrock layout (the installed system must come up as the M0-proven
+   Bedrock Arch + Debian arrangement, not a plain Arch), user creation
+   per §7.3 (password + optional PIN; if the PIN-as-master-credential
+   cannot be implemented soundly with rate-limiting, implement the
+   password path, log the gap as a decision point for ouijabored66, and do NOT
+   ship a weak PIN path).
+3. Rebuild the ISO with the same method as M1.
+4. Test-install into a fresh VM disk (qemu, UEFI): run the installer
+   (automated/console-driven Calamares or its config-equivalent path if
+   the GUI cannot be driven headlessly — log which), then boot the
+   INSTALLED system and verify: Bedrock init comes up, `brl list`
+   shows arch + bedrock + debian, pacman works, the subvolume layout
+   matches §7, root is writable.
+5. Log M2 PASS or FAIL with evidence in BUILD-LOG.md, commit the
+   profile/config changes to the git repo, and end the run.
 
-HARD RULES FOR THIS RUN (earlier runs stalled silently — do not repeat that):
-1. NEVER request escalated / outside-sandbox execution, and never wait on any approval.
-2. Work entirely inside your sandbox: userland QEMU with TCG (-accel tcg). /dev/kvm and sudo are NOT available to you in-sandbox; do not design any step around them.
-3. If a step genuinely cannot be done inside the sandbox, do NOT wait and do NOT stall: append a section titled "HOST-ACTION NEEDED" to ~/bayouos/BUILD-LOG.md with the exact command(s) required and why, then either continue with other possible work or end the run cleanly after logging. Lumen monitors the log and will run host-side commands herself.
-4. Append a timestamped entry to ~/bayouos/BUILD-LOG.md BEFORE starting each stage and after each stage completes or fails. If you are working through a long stretch inside one stage, log a brief progress note at least every ~10 minutes so the log never goes silent while you work.
+## Sandbox rules (you run inside Muse's sandbox — same as runs 4/5)
+- NEVER request escalated/outside-sandbox execution; a headless session
+  cannot approve it and the run wedges silently.
+- Inside the sandbox: no /dev/kvm, no sudo, no chroot mounts, no
+  gpg-agent sockets. Userland QEMU (TCG) works and is proven here.
+- If a step truly needs the host (KVM boot, a host package), write a
+  `HOST-ACTION NEEDED:` entry in BUILD-LOG.md describing exactly what
+  is needed and continue with other work or stop cleanly — Lumen (the
+  supervising agent, SSH shell on this machine) performs host actions
+  and reports back. Do not sit silent.
+- Log BEFORE and AFTER each stage in BUILD-LOG.md. Silence reads as a
+  wedge; the log is how ouijabored66 and Lumen follow you.
+
+## Hard scope limits (unchanged)
+- VM images and ~/bayouos only. Never touch physical disks, the USB
+  stick, the Claw, Windows partitions, or the host OS beyond build
+  tooling. Never reboot the host.
+- GPU scope: AMD + Intel only. No NVIDIA drivers in the image.

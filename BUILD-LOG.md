@@ -324,3 +324,41 @@ Muse Code exhausted its subscription usage window (429; resets 23:33 CST; muse u
 
 ## 2026-11-27 05:40 UTC — M1 note: package download still running
 - mkarchiso pid 766532 is alive. Pacman cache is 3.0G. Latest marker: DOWNLOAD-ATTEMPT 1.
+
+## 2026-11-27 05:50 UTC — M1 note: ISO built, UEFI boot starting
+- `distro/out/bayouos-2026.11.27-x86_64.iso` is 4.2 GB. mkarchiso reported "systemd-boot set up for UEFI booting successfully" and xorriso completed. Download attempt 1 succeeded (DOWNLOAD-OK).
+- mkinitcpio warned that the archiso PXE hooks want `nbd-client`, `ipconfig`, and `nfsmount`, which are not in the image. CD boot uses the archiso hook, not NBD. Booting under OVMF to see if userspace still comes up. The marker is `BAYOUOS-M1-LIVE` on ttyS0.
+
+## 2026-11-27 05:51 UTC — M1 RESULT: PASS
+- Live ISO: `distro/out/bayouos-2026.11.27-x86_64.iso`, 4.2 GB. mkarchiso: "systemd-boot set up for UEFI booting successfully"; xorriso wrote 2160382 sectors.
+- UEFI QEMU (`-accel kvm`, OVMF_CODE_4M.fd, q35, serial `m0/m1-uefi-console.log`): firmware loaded `UEFI QEMU DVD-ROM`, systemd-boot menu entry "BayouOS live (x86_64, UEFI)".
+- Userspace marker on ttyS0: `BAYOUOS-M1-LIVE`, `PRETTY_NAME=BayouOS ID=bayouos`, `Linux bayouos 7.3.6-arch1-1`, archiso overlay (`lowerdir=/run/archiso/airootfs`, `upperdir=/run/archiso/cowspace`), `BAYOUOS-M1-MARKER-END`.
+- mkinitcpio warned that the unused PXE hooks want nbd-client, ipconfig, and nfsmount. The CD boot still reached userspace.
+- Profile is the mutable Bedrock design (no ArkDep). Calamares is not in the official repos, so it is not in this ISO (distro/PACKAGES-DEFERRED.md).
+
+## 2026-11-27 05:51 UTC — M2 note: Calamares install not run
+- `calamares` does not resolve in core, extra, or multilib (checked 2026-11-27 while building the ISO). A Calamares config cannot be executed from this image. Spec §7 btrfs/Snapper install layout was not applied to a new disk tonight.
+- The update-flow half (pacman -Syu and apt update inside the strata) is being run on the already-installed M0 disk, which is the mutable Bedrock system.
+
+## 2026-11-27 05:51 UTC — M3 START: update flow on the M0 Bedrock disk
+- Install guest-m3-update.sh over the m0-verify.service script, boot Bedrock init, record pacman -Syu and strat debian apt-get update.
+
+## 2026-11-27 05:54 UTC — M3 RESULT: PASS
+- Bedrock-init boot of m0/disk.qcow2 (no 9p). pid1 `/sbin/init`. Root `/dev/vda[/bedrock/strata/arch] ext4 rw,relatime`. Transcript: m0/m3-readlog-console.log (`/bedrock/m0-m3.log`), start Fri Nov 27 05:53:18 UTC.
+- `pacman -Syu --noconfirm` upgraded 36 packages (glibc, systemd, pacman, openssl, curl, and others), ran post-transaction hooks including initramfs rebuild, PACMAN-SYU-EXIT:0.
+- `strat debian apt-get update` hit `http://deb.debian.org/debian sid InRelease`, APT-UPDATE-EXIT:0.
+- `brl list`: arch, bedrock, debian. BRL-LIST-EXIT:0. M3-UPDATE-END. Guest sysrq poweroff. The read-back's missing arch-stratum copy is the same crossfs path quirk as stage 5; the `/bedrock/m0-m3.log` transcript is complete.
+
+## 2026-11-27 05:54 UTC — M2 not run
+- Calamares is not in core/extra/multilib, so the ISO has no graphical installer and the spec §7 btrfs subvolume + Snapper `/home` layout was not installed onto a new disk. That is the remaining M2 work. Bare-metal and Claw were out of scope tonight.
+
+## SPEC UPDATE 18 — 2026-11-27 (via Lumen, at ouijabored66 direction)
+GPU scope: AMD + Intel only for now. NVIDIA support deferred to a later phase; ship no NVIDIA drivers in the image. Recorded in bayouos-spec.md (graphics section).
+
+## BUILDER NOTE — 2026-11-27 ~00:05 CST (Lumen)
+ouijabored66 authorized the M2 round. Builder: Muse Code (usage window reset 23:33 CST), brief at ~/bayouos/BUILD-PROMPT.md — Calamares from AUR at image time, spec §7 layout + §7.3 sign-in config, ISO rebuild, VM install test. Grok run ended after M0/M1/M3 PASS.
+
+## 2026-11-27 ~06:10 UTC — M2 START (builder: Muse Code, sandbox run)
+- Read BRIEF.md, bayouos-spec.md (full, incl. 22:05 CST mutable-design decision + SPEC UPDATE 18 GPU scope AMD+Intel only), BUILD-LOG.md (M0/M1/M3 PASS, M2 open), BUILD-PROMPT.md for this round.
+- Env this run: sandboxed (no /dev/kvm, no sudo — same as runs 4/5). Proxy http/https via 127.0.0.1:41649. `qemu-system-x86_64` on PATH (host-installed). `mkarchiso` NOT on PATH (M1 used Arch chroot at m0/root.x86_64 host-side). m0/disk.qcow2 (2.7G) + M1 ISO (4.4G) present. Git repo at d649ab0.
+- M2-START logged BEFORE any stage work.
