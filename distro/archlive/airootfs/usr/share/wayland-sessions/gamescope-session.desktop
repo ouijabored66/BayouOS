@@ -1,0 +1,9 @@
+# BayouOS Gamescope session (spec §8): dedicated gaming session;
+# default on the Claw profile, alongside X11 on desktop (§7.2).
+[Desktop Entry]
+Name=Gamescope (BayouOS gaming)
+Comment=Gamescope gaming session
+Exec=gamescope -- steam -bigpicture
+TryExec=gamescope
+Type=Application
+DesktopNames=Gamescope

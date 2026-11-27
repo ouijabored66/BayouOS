@@ -1,0 +1,15 @@
+# BayouOS first-boot hardware profile select (spec §7.2).
+# Enabled at install time; disables itself after one run.
+[Unit]
+Description=BayouOS hardware profile select (Claw vs desktop)
+Before=sddm.service
+ConditionPathExists=!/var/lib/bayouos/profile-selected
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/bayouos-profile-select
+ExecStartPost=/usr/bin/touch /var/lib/bayouos/profile-selected
+RemainAfterExit=yes
+
+[Install]
+WantedBy=graphical.target

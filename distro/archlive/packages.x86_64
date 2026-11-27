@@ -90,3 +90,11 @@ wireplumber
 wine
 xdg-desktop-portal-kde
 xdg-utils
+calamares
+kcoreaddons
+kpmcore
+libpwquality
+qt6-declarative
+qt6-svg
+rsync
+yaml-cpp

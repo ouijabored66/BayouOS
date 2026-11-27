@@ -1,0 +1,6 @@
+# Bedrock installer pinned for the BayouOS install payload.
+# M0-proven on 2026-11-27 (BUILD-LOG.md stages 3-5).
+version: 0.7.31
+file: bedrock-linux-0.7.31-x86_64.sh
+url: https://github.com/bedrocklinux/bedrocklinux-userland/releases/download/0.7.31/bedrock-linux-0.7.31-x86_64.sh
+sha256: bc8191eae73507bb6c510805eabe9bab22e0df8a6b455466b141802fffd4d5c5

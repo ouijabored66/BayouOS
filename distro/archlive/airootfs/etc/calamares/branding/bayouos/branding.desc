@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: CC0-1.0
+#
+# BayouOS branding for Calamares. M6 owns the final artwork (swamp
+# wallpaper etc.); this is a functional placeholder with the right
+# names so GRUB entries and UI strings already say BayouOS.
+---
+componentName:  bayouos
+
+welcomeStyleCalamares:   false
+welcomeExpandingLogo:   true
+
+windowExpanding:    normal
+windowSize: 900px,580px
+windowPlacement: center
+
+sidebar: widget
+navigation: widget
+
+strings:
+    productName:         BayouOS
+    shortProductName:    BayouOS
+    version:             "${VERSION_ID}"
+    shortVersion:        "${VERSION_ID}"
+    versionedName:       "BayouOS ${VERSION_ID}"
+    shortVersionedName:  BayouOS
+    bootloaderEntryName: BayouOS
+    productUrl:          https://bayouos.local
+    supportUrl:
+    knownIssuesUrl:
+    releaseNotesUrl:
+    donateUrl:
+
+# No custom images shipped in M2; Calamares falls back to defaults.
+# M6 branding adds productLogo / productWelcome here.
+
+style:
+   SidebarBackground:        "#1d2b23"
+   SidebarText:              "#e8f0e9"
+   SidebarTextCurrent:       "#1d2b23"
+   SidebarBackgroundCurrent: "#7fb08a"
+
+# No slideshow in M2 (keys omitted = plain progress page).
+
+uploadServer:
+    type:    "none"

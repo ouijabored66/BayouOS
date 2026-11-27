@@ -21,8 +21,18 @@ install repo packages:
 - btrfs-assistant, if it is still AUR-only
 - Bitwarden, if the repo package name does not resolve
 - abcde (not in core/extra/multilib on 2026-11-27; cdparanoia, flac, lame, vorbis-tools, and k3b are in the ISO)
-- calamares (not in the official repos on 2026-11-27; M2 still owns the installer config)
 - vkbasalt and lib32-vkbasalt (not in the official repos on 2026-11-27)
+
+M2 update: `calamares` 3.4.2-2 is now AUR-pinned and built at image
+time, the same pattern as the other AUR packages: snapshot vendored at
+`distro/aur/calamares/`, pin manifest `distro/aur/PINNED`, builder
+`distro/aur/build-aur.sh`, binary repo `bayouos-local` injected by
+`distro/build-iso.sh`. All 11 depends/makedeps resolve in official
+repos (verified 2026-11-27), so no third-party binary repo is used.
+`calamares` + its official deps + `rsync` (unpackfs hard-requires it)
+are in `archlive/packages.x86_64`. Installer config:
+`archlive/airootfs/etc/calamares/` (spec §7 layout + §7.3 password
+path); PIN path NOT shipped, see `distro/PIN-DECISION.md`.
 
 Discover is installed from the repo. Spec §8.3 says its PackageKit
 backend should not ship; if `discover` hard-depends on PackageKit,

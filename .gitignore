@@ -5,3 +5,8 @@ build-run.log
 *.qcow2
 *.iso
 *.img
+distro/archlive/custompkgs/
+distro/archlive/airootfs/usr/local/share/bayouos/bayouos-root.sfs
+bayouos-local*
+distro/work-iso/
+distro/work-woven/

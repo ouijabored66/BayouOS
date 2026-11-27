@@ -1,0 +1,38 @@
+#!/bin/sh
+# BayouOS first-boot hardware profile select (spec §7.2).
+# Runs once via bayouos-profile-select.service, before sddm.
+#   Claw (DMI product_name matches): Gamescope default session,
+#     hhd + thermald enabled.
+#   Everything else (desktop profile): Plasma X11 default session.
+# SDDM reads its remembered session from /var/lib/sddm/state.conf;
+# writing the [Last] section preselects the default.
+set -u
+
+PRODUCT=$(cat /sys/class/dmi/id/product_name 2>/dev/null || true)
+STATE_DIR=/var/lib/sddm
+STATE_FILE=$STATE_DIR/state.conf
+
+case "$PRODUCT" in
+  *Claw*|*A1M*)
+    SESSION=gamescope-session.desktop
+    systemctl enable hhd.service --no-reload 2>/dev/null || true
+    systemctl enable thermald.service --no-reload 2>/dev/null || true
+    ;;
+  *)
+    SESSION=plasmax11.desktop
+    ;;
+esac
+
+mkdir -p "$STATE_DIR"
+if [ -f "$STATE_FILE" ]; then
+  if grep -q '^\[Last\]' "$STATE_FILE"; then
+    sed -i 's|^Session=.*|Session='"$SESSION"'|' "$STATE_FILE"
+  else
+    printf '[Last]\nSession=%s\n' "$SESSION" >> "$STATE_FILE"
+  fi
+else
+  printf '[Last]\nSession=%s\n' "$SESSION" > "$STATE_FILE"
+fi
+
+echo "bayouos-profile-select: product='${PRODUCT:-unknown}' session=$SESSION"
+systemctl disable bayouos-profile-select.service --no-reload 2>/dev/null || true

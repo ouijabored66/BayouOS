@@ -1,0 +1,10 @@
+# Pinned AUR packages — built at image time, never fetched live.
+#
+# Pattern (same for every entry): the AUR snapshot tarball is vendored
+# under distro/aur/<name>/ (<name>.tar.gz, committed), build-aur.sh
+# verifies its hash, extracts, verifies the PKGBUILD source checksums
+# against the vendored upstream tarballs, then builds with makepkg.
+# No Chaotic-AUR or other third-party binary repo is used.
+#
+# Columns: package  AUR-version  snapshot-sha256  upstream-source-sha256
+calamares 3.4.2-2 a6e6abef13c10bd3055dd23877ee973e627eba5576281cd5abd6cbe9f0f4 733bbbb00dc9f84874bd5c22960952f317ea2537565431179fa2152b2fbfdccc
