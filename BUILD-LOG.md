@@ -422,3 +422,7 @@ ouijabored66 authorized the M2 round. Builder: Muse Code (usage window reset 23:
 
 ## DECISION — 2026-11-27 ~01:30 CST (owner, via Lumen)
 - PIN decision: option (a) — password-only sign-in stands for M2; the sound PIN design in distro/PIN-DECISION.md is approved for a later milestone (M5, paired with the Claw on-screen-keyboard work). Spec §7.3 stays as the target design; M2 ships the password path only, no weak PIN.
+
+## HOST NOTE — 2026-11-27 ~01:40 CST (Lumen, M2 host steps)
+- SPEC UPDATE 19: xtool added as a default preinstall at the owner's request (spec §8 + shareable list): single static binary in /usr/local/bin, pinned v1.24.0 sha256 dbfd9d72...a53dab59f. Placed directly into the woven payload tree during the host weave (it is already in the target disk, /usr/local/bin/xtool, mode 755).
+- Weave stage 2, boot 1: Bedrock hijack completed all 6 phases (brl present, strata arch/bedrock/hijacked/init/local staged pre-reboot), but the Debian fetch failed: hijack-and-fetch.sh calls bare `brl` after the hijack and brl is not on PATH until the first Bedrock-init boot (exit 127). The brl-fetch sid patch WAS applied. Fix in flight: boot 2 under Bedrock init with a fetch-only runner (absolute /bedrock/bin/brl path, CA bundle fix repeated), then disable the weave service and remove build artifacts before the stage-3 squash.

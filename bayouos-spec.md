@@ -240,6 +240,15 @@ At install/first boot a hook checks DMI (`product_name`); on the Claw:
   password) is **mandatory** on every PIN path, sudo included. If the
   chosen PIN mechanism cannot be made sound, flag it back to ouijabored66
   rather than shipping a weak one.
+- **DECISION 2026-11-27 (ouijabored66): password-only ships in M2.**
+  The M2 builder flagged the PIN back per the note above (Calamares has
+  no PIN field; sound PIN needs custom PAM work with mandatory lockout,
+  untestable in the build sandbox). The sound design recorded in the
+  project's PIN-DECISION.md (separate argon2id PIN hash in a root-only
+  db, a dedicated PAM service with faillock wired into SDDM/login/sudo,
+  brute-force probe as acceptance test) is approved for a later
+  milestone (M5, paired with the Claw on-screen-keyboard work). This
+  section remains the target design.
 
 ## 8. Package set (v1, deliberately small)
 
@@ -280,6 +289,12 @@ Claw-profile feature only (§7.2, Maliit).
   time from the official GitHub release binary (pinned version +
   checksum, self-updating), plus ffmpeg. For downloading ouijabored66's
   own videos.
+- **iOS development (terminal; ouijabored66's addition 2026-11-27):**
+  `xtool` — the cross-platform Xcode replacement he builds Lumen
+  Voice with — installed at image time from the official GitHub
+  release binary (pinned version + checksum; v1.24.0, sha256
+  dbfd9d7216f077c84c171b688c4173c37c23ca76bf7fd185d1a9ae8a53dab59f
+  at M2), as a single static binary in /usr/local/bin.
 - **Free Radio (ouijabored66's own, 2026-11-26):** the Cider desktop music
   app — **Cider is the default music app/service on both profiles**
   (ouijabored66, 2026-11-26) — plus ouijabored66's **Free Radio plugin**
