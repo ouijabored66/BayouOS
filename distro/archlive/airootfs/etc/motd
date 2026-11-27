@@ -1,0 +1,7 @@
+BayouOS live image.
+
+This is a mutable Bedrock system in design: an Arch stratum plus a
+native Debian sid stratum. There is no read-only root and no ArkDep.
+The Bedrock hijack + `brl fetch debian` steps are in
+/usr/local/share/bayouos/bedrock/hijack-and-fetch.sh. They run against
+an installed writable disk, not against this live squashfs.

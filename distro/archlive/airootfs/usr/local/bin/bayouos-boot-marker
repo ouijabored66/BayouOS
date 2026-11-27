@@ -1,0 +1,12 @@
+#!/bin/sh
+# Print a one-line marker on the serial console so a headless QEMU
+# UEFI boot can prove this live image reached userspace.
+{
+  echo "BAYOUOS-M1-LIVE"
+  . /etc/os-release
+  echo "PRETTY_NAME=$PRETTY_NAME ID=$ID"
+  uname -a
+  findmnt -n -o SOURCE,FSTYPE,OPTIONS / 2>/dev/null || mount | awk '$3=="/"'
+  echo "BAYOUOS-M1-MARKER-END"
+} > /dev/ttyS0 2>&1
+exit 0

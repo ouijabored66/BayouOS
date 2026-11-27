@@ -1,0 +1,13 @@
+[Unit]
+Description=BayouOS live boot marker on serial
+DefaultDependencies=no
+After=local-fs.target
+Before=getty.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/bayouos-boot-marker
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target

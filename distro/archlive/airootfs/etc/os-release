@@ -1,0 +1,10 @@
+NAME="BayouOS"
+PRETTY_NAME="BayouOS"
+ID=bayouos
+ID_LIKE=arch
+VERSION_ID=m1
+BUILD_ID=m1
+HOME_URL="https://bayouos.local"
+DOCUMENTATION_URL="file:///usr/local/share/bayouos/README"
+LOGO=bayouos
+ANSI_COLOR="0;36"
