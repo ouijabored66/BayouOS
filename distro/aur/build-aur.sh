@@ -32,7 +32,7 @@ while read -r pkg ver snapsha upsha; do
   tar -xzf "$snap" -C "$work"
   srcdir="$work/$pkg"
   # PKGBUILD pins the version and the upstream source checksum.
-  grep -q "^pkgver=$ver$" "$srcdir/PKGBUILD" \
+  grep -q "^pkgver=${ver%-*}$" "$srcdir/PKGBUILD" \
     || { echo "PKGBUILD pkgver mismatch for $pkg" >&2; exit 1; }
   grep -q "$upsha" "$srcdir/PKGBUILD" \
     || { echo "PKGBUILD upstream sha256 mismatch for $pkg" >&2; exit 1; }
