@@ -20,6 +20,7 @@ exfatprogs
 ffmpeg
 firewalld
 flac
+iptables
 flatpak
 fwupd
 gamemode
@@ -61,10 +62,12 @@ noto-fonts-emoji
 ntfs-3g
 okular
 pipewire
+pipewire-jack
 plasma-desktop
 plasma-nm
 plasma-pa
 power-profiles-daemon
+qt6-multimedia-ffmpeg
 sbctl
 scx-scheds
 sddm
@@ -75,7 +78,9 @@ steam
 sudo
 syslinux
 tailscale
+tesseract-data-eng
 thermald
+ttf-nerd-fonts-symbols
 thunderbird
 vorbis-tools
 vulkan-intel
@@ -83,4 +88,5 @@ vulkan-radeon
 winetricks
 wireplumber
 wine
+xdg-desktop-portal-kde
 xdg-utils
