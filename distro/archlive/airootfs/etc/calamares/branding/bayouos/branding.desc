@@ -30,8 +30,10 @@ strings:
     releaseNotesUrl:
     donateUrl:
 
-# No custom images shipped in M2; Calamares falls back to defaults.
-# M6 branding adds productLogo / productWelcome here.
+images:
+    productLogo:    logo.png
+    productIcon:    logo.png
+    productWelcome: logo.png
 
 style:
    SidebarBackground:        "#1d2b23"
