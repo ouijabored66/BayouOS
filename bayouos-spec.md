@@ -48,11 +48,11 @@ strata).
 | Root filesystem | **Btrfs**, zstd compression | Deployments, subvolumes, compression |
 | Rollback | **Deployment switching at boot** (previous deployments kept in the boot menu) + boot assessment | Replaces snap-pac/Snapper for the root (§5). **Snapper guards `/home` — scoped** (§7.1): documents/saves/configs only; games, caches, and Waydroid data live on their own unsnapshotted subvolumes |
 | Installer | **Calamares** (graphical) | ouijabored66's pick: graphical installer |
-| Desktop | **KDE Plasma, minimal profile — confirmed** | The only major desktop still shipping both X11 and Wayland sessions (this design needs both, §7.2); native home of Maliit and Discover; ouijabored66's current desktop on PikaOS |
+| Desktop | **KDE Plasma, minimal profile — confirmed** | The only major desktop still shipping both X11 and Wayland sessions (this design needs both, §7.2); native home of the Plasma keyboard and Discover; ouijabored66's current desktop on PikaOS |
 | Display sessions | **Plasma Wayland = default**; **Gamescope session = secondary** (gaming); Plasma X11 ships via AUR kwin-x11 but is not a working desktop on Plasma 6.8 (see §13 item 14) | ouijabored66's pick, revised 2026-11-27 |
 | Hardware targets | Desktop (AMD RX 6700 XT) **and MSI Claw A1M** (handheld profile, §7) | ouijabored66's two machines; one image, DMI-detected profiles |
 | Handheld support | **HHD (Handheld Daemon) preinstalled**, enabled on the handheld profile | Controller emulation, TDP control, overlay UI |
-| Claw keyboard | **Plasma virtual keyboard (Maliit)** is the Claw's main on-screen keyboard | Native Plasma keyboard for Gamescope/desktop/login |
+| Claw keyboard | **plasma-keyboard (KDE's Plasma virtual keyboard)** is the Claw's main on-screen keyboard | Native Plasma keyboard for Gamescope/desktop/login |
 | Android apps | **Waydroid preinstalled** on both profiles (§8.1) | Android apps/games run in a LineageOS container |
 | Gaming | **Gaming tools preinstalled** (§8.2) | Launchers, overlays, and compatibility layers ship in the image |
 | Software stores | **Bazaar + KDE Discover preinstalled**, Flathub preconfigured (§8.3) | The immutable-friendly way to get apps |
@@ -213,7 +213,7 @@ At install/first boot a hook checks DMI (`product_name`); on the Claw:
   TDP adjustment, fan/overlay controls via hhd-ui in Gamescope.
 - **Gamescope session becomes the default** SDDM session on the Claw;
   Plasma X11 stays available for docked desktop use.
-- **Main on-screen keyboard: Plasma's virtual keyboard (Maliit)**,
+- **Main on-screen keyboard: plasma-keyboard (KDE's Plasma virtual keyboard)**,
   enabled by default (Plasma setting + SDDM greeter), covering
   Gamescope, desktop mode, and login.
 - **Power:** s2idle suspend (Claw's native path); TDP defaults from
@@ -278,7 +278,7 @@ client** (default mailto handler) on both profiles (ouijabored66,
 2026-11-26). **No on-screen keyboard on the desktop profile** — no
 panel keyboard button, nothing keyboard-related pinned or active
 (ouijabored66's explicit note 2026-11-26). The on-screen keyboard is a
-Claw-profile feature only (§7.2, Maliit).
+Claw-profile feature only (§7.2, plasma-keyboard).
 
 **Media tools (ouijabored66, 2026-11-26):**
 - **CD ripping, GUI and terminal:** K3b (GUI) and abcde (terminal),
@@ -476,7 +476,7 @@ definitions in git before building, so any image reproduces.
    switch.
 8. Claw bare-metal (after 1–7): DMI profile fires; `hhd` running;
    Steam sees the emulated gamepad; TDP changes move real wattage;
-   Gamescope is default session; Maliit keyboard appears in
+   Gamescope is default session; plasma-keyboard appears in
    Gamescope, desktop, and SDDM; suspend/resume (s2idle) ×3 cycles.
 9. Desktop hardware: amdgpu + Vulkan (`vulkaninfo --summary`) on Zen.
 10. Waydroid: boots to the Android home screen on the desktop (X11 via
@@ -506,7 +506,7 @@ definitions in git before building, so any image reproduces.
   core.
 - **M4** — Bedrock native Debian proven in the real image (test 7,
   gating).
-- **M5** — Claw profile + HHD + Maliit proven (test 8).
+- **M5** — Claw profile + HHD + plasma-keyboard proven (test 8).
 - **M6** — Branding (BayouOS name, os-release, wallpaper), install
   guide.
 

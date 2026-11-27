@@ -12,3 +12,5 @@ distro/work-iso/
 distro/work-woven/
 __pycache__/
 m2-test/
+distro/aur/waydroid-image/upstream/
+distro/aur/heroic-games-launcher-bin/upstream/

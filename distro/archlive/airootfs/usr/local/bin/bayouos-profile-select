@@ -2,8 +2,9 @@
 # BayouOS first-boot hardware profile select (spec §7.2).
 # Runs once via bayouos-profile-select.service, before sddm.
 #   Claw (DMI product_name matches): Gamescope default session,
-#     hhd + thermald enabled.
-#   Everything else (desktop profile): Plasma X11 default session.
+#     hhd + thermald enabled, plasma-keyboard as the Wayland input
+#     method, and the Claw first-login unit (panel keyboard button).
+#   Everything else (desktop profile): Plasma (Wayland) default.
 # SDDM reads its remembered session from /var/lib/sddm/state.conf;
 # writing the [Last] section preselects the default.
 set -u
@@ -17,6 +18,17 @@ case "$PRODUCT" in
     SESSION=/usr/share/wayland-sessions/gamescope-session.desktop
     systemctl enable hhd.service --no-reload 2>/dev/null || true
     systemctl enable thermald.service --no-reload 2>/dev/null || true
+    systemctl --global enable bayouos-claw-first-login.service --no-reload 2>/dev/null || true
+    for HOME_DIR in /home/*; do
+      [ -d "$HOME_DIR" ] || continue
+      KWINRC="$HOME_DIR/.config/kwinrc"
+      if [ ! -e "$KWINRC" ]; then
+        mkdir -p "$HOME_DIR/.config"
+        printf '[Wayland]\nInputMethod=/usr/share/applications/org.kde.plasma.keyboard.desktop\n' > "$KWINRC"
+        OWNER=$(stat -c '%u:%g' "$HOME_DIR")
+        chown "$OWNER" "$HOME_DIR/.config" "$KWINRC"
+      fi
+    done
     ;;
   *)
     SESSION=/usr/share/wayland-sessions/plasma.desktop

@@ -1,0 +1,50 @@
+From c477dee8cdb9a1853712510cf9b2d51b3d438d94 Mon Sep 17 00:00:00 2001
+From: detiam <dehe_tian@outlook.com>
+Date: Mon, 2 Jun 2025 21:33:07 +0800
+Subject: [PATCH] cdn: Add ZSTD support
+
+---
+ requirements.txt    |  1 +
+ steam/client/cdn.py | 13 +++++++++++++
+ 2 files changed, 14 insertions(+)
+
+diff --git a/requirements.txt b/requirements.txt
+index f9da592a..5a285a5b 100644
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -6,3 +6,4 @@ gevent>=22.10
+ protobuf~=5.29.3
+ gevent-eventemitter~=2.1
+ wsproto~=1.2.0
++zstandard~=0.23.0
+diff --git a/steam/client/cdn.py b/steam/client/cdn.py
+index 003e8862..12d4d630 100644
+--- a/steam/client/cdn.py
++++ b/steam/client/cdn.py
+@@ -113,6 +113,7 @@
+ from steam.core.crypto import symmetric_decrypt, symmetric_decrypt_ecb
+ from steam.core.manifest import DepotManifest, DepotFile
+ from steam.protobufs.content_manifest_pb2 import ContentManifestPayload
++from zstandard import decompress as ZSTDDecompress
+ import lzma
+ 
+ 
+@@ -668,6 +669,18 @@ def get_chunk(self, app_id, depot_id, chunk_id):
+                 data = vzdec.decompress(data[12:-9])[:decompressed_size]
+                 if crc32(data) != checksum:
+                     raise SteamError("VZ: CRC32 checksum doesn't match for decompressed data")
++            elif data[:3] == b'VSZ':
++                if data[-3:] != b'zsv':
++                    raise SteamError("%s %s VSZ: Invalid footer: %s" % (self.path, chunk_id, repr(data[-2:])))
++                if data[3:4] != b'a':
++                    raise SteamError("%s %s VSZ: Invalid version: %s" % (self.path, chunk_id, repr(data[2:3])))
++
++                crc32_header = struct.unpack_from('<I', data, 4)[0]
++                crc32_footer = struct.unpack_from('<I', data, -15)[0]
++                size_decompressed = struct.unpack_from('<I', data, -11)[0]
++                data = ZSTDDecompress(data[8 : -15])[:size_decompressed]
++                if crc32(data) != crc32_header != crc32_footer:
++                    raise SteamError("%s %s VSZ: CRC32 checksum doesn't match for decompressed data" % (self.path, chunk_id))
+             else:
+                 with ZipFile(BytesIO(data)) as zf:
+                     data = zf.read(zf.filelist[0])

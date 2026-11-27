@@ -1,0 +1,29 @@
+#!/bin/bash
+# BayouOS host step 16b: rerun the packages pass A aborted on
+# (python-steam's pkgver indirection) + protonup-qt pass B.
+# Fixes vs step16: build-aur.sh now sources the PKGBUILD for the
+# version check; the dep install runs through a shell so the
+# package globs expand.
+set -x
+R=/home/dylanr/bayouos/m0/root.x86_64
+AURD=/home/dylanr/bayouos/distro/aur
+mountpoint -q $R/proc || mount -t proc proc $R/proc
+mountpoint -q $R/sys || mount --rbind /sys $R/sys
+mountpoint -q $R/dev || mount --rbind /dev $R/dev
+mkdir -p $R/mnt/bayouos
+mountpoint -q $R/mnt/bayouos || mount --bind /home/dylanr/bayouos $R/mnt/bayouos
+cp $AURD/PINNED $AURD/PINNED.bak16b
+run_pass() {
+  grep -E "^#|^($1) " $AURD/PINNED.bak16b > $AURD/PINNED
+  chroot $R su build -c "export MAKEFLAGS=-j16; cd /mnt/bayouos && bash distro/aur/build-aur.sh"
+  return $?
+}
+run_pass "python-steam|hhd|adjustor|protonplus|faugus-launcher|heroic-games-launcher-bin"
+A=$?
+chroot $R bash -c "pacman -U --noconfirm /mnt/bayouos/distro/archlive/custompkgs/python-inputs-*.pkg.tar.zst /mnt/bayouos/distro/archlive/custompkgs/python-steam-*.pkg.tar.zst"
+U=$?
+run_pass "protonup-qt"
+B=$?
+mv $AURD/PINNED.bak16b $AURD/PINNED
+( cd /home/dylanr/bayouos/distro/archlive/custompkgs && chroot $R su build -c "cd /mnt/bayouos/distro/archlive/custompkgs && repo-add bayouos-local.db.tar.gz *.pkg.tar.zst" )
+echo "STEP16B-EXIT A:$A U:$U B:$B"

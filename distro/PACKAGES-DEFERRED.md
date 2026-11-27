@@ -37,3 +37,13 @@ path); PIN path NOT shipped, see `distro/PIN-DECISION.md`.
 Discover is installed from the repo. Spec §8.3 says its PackageKit
 backend should not ship; if `discover` hard-depends on PackageKit,
 that dependency is recorded in the build log rather than hidden.
+
+Build 16 update (2026-11-27): the AUR set is now vendored, pinned, built,
+and in the payload — hhd, hhd-ui, Heroic (heroic-games-launcher-bin),
+Faugus, ProtonUp-Qt, ProtonPlus, plus python-inputs / python-steam /
+python-gevent-eventemitter. adjustor is NOT shipped: hhd replaces it
+upstream. Waydroid turned out to be an official extra package (not AUR);
+its LineageOS images ship via the waydroid-image AUR package, seeded at
+usr/share/waydroid-extra/images/. The build 16 confirmation install
+passed with all of the above present. The other items on this list are
+unchanged by build 16.

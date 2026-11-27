@@ -32,14 +32,14 @@ while read -r pkg ver snapsha upsha; do
   tar -xzf "$snap" -C "$work"
   srcdir="$work/$pkg"
   # PKGBUILD pins the version and the upstream source checksum.
-  grep -q "^pkgver=${ver%-*}$" "$srcdir/PKGBUILD" \
-    || { echo "PKGBUILD pkgver mismatch for $pkg" >&2; exit 1; }
-  grep -q "$upsha" "$srcdir/PKGBUILD" \
-    || { echo "PKGBUILD upstream sha256 mismatch for $pkg" >&2; exit 1; }
+  actual=$(cd "$srcdir" && bash -c 'source ./PKGBUILD 2>/dev/null; echo $pkgver')
+  [ "$actual" = "${ver%-*}" ] \
+    || { echo "PKGBUILD pkgver mismatch for $pkg: got $actual want ${ver%-*}" >&2; exit 1; }
+  if [ "$upsha" != "SKIP" ]; then grep -q "$upsha" "$srcdir/PKGBUILD" || { echo "PKGBUILD upstream checksum mismatch for $pkg" >&2; exit 1; }; fi
   # The upstream tarball itself is vendored; build offline from it.
   if [ -d "$AUR_DIR/$pkg/upstream" ]; then
-    for t in "$AUR_DIR/$pkg"/upstream/*.tar.*; do
-      cp "$t" "$srcdir/$(basename "$t")"
+    for t in "$AUR_DIR/$pkg"/upstream/*; do
+      [ -f "$t" ] && cp "$t" "$srcdir/$(basename "$t")"
     done
   fi
   ( cd "$srcdir" && makepkg -s --noconfirm --needed )

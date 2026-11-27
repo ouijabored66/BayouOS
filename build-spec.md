@@ -8,7 +8,7 @@ os-release NAME/PRETTY_NAME = BayouOS; ID = bayouos.)
 - v0.1: Debian base, Arch styling. Superseded by ouijabored66.
 - v0.2: **Arch foundation, Debian second** (ouijabored66's correction); X11 default
   + Gamescope secondary; MSI Claw target with HHD preinstalled; Claw's main
-  keyboard = Plasma virtual keyboard (Maliit); Debian **native via Bedrock**
+  keyboard = plasma-keyboard (Plasma virtual keyboard); Debian **native via Bedrock**
   (no Distrobox — ouijabored66's explicit call).
 - v0.3: **The system is immutable** (ouijabored66's call 2026-11-26) — read-only
   root, atomic deployments, §5. This replaces the Snapper/snap-pac rollback
@@ -40,11 +40,11 @@ Linux (Arch + immutable Btrfs deployments via ArkDep), SteamOS (immutable
 | Root filesystem | **Btrfs**, zstd compression | Deployments, subvolumes, compression |
 | Rollback | **Deployment switching at boot** (previous deployments kept in the boot menu) + boot assessment | Replaces snap-pac/Snapper for the root (§5). **Snapper guards `/home` — scoped** (ouijabored66's pick 2026-11-26, §7.1): documents/saves/configs only; games, caches, and Waydroid data live on their own unsnapshotted subvolumes |
 | Installer | **Calamares** (graphical) | ouijabored66's pick 2026-11-26: graphical installer |
-| Desktop | **KDE Plasma, minimal profile — confirmed** (ouijabored66, 2026-11-26) | The only major desktop still shipping both X11 and Wayland sessions (this design needs both, §7.2); native home of Maliit and Discover, already in the design; ouijabored66's current desktop on PikaOS |
+| Desktop | **KDE Plasma, minimal profile — confirmed** (ouijabored66, 2026-11-26) | The only major desktop still shipping both X11 and Wayland sessions (this design needs both, §7.2); native home of the Plasma keyboard and Discover, already in the design; ouijabored66's current desktop on PikaOS |
 | Display sessions | **Plasma Wayland = default**; **Gamescope session = secondary** (gaming); Plasma X11 ships via AUR kwin-x11 but is not a working desktop on Plasma 6.8 (libkscreen 6.8 is Wayland-only; plasmashell segfaults on X11 — build 14 finding) | ouijabored66's pick 2026-11-26, revised by ouijabored66 2026-11-27 |
 | Hardware targets | Desktop (AMD RX 6700 XT) **and MSI Claw A1M** (handheld profile, §7) | ouijabored66's two machines; one image, DMI-detected profiles |
 | Handheld support | **HHD (Handheld Daemon) preinstalled**, enabled on the handheld profile | Controller emulation, TDP control, overlay UI (ouijabored66's pick) |
-| Claw keyboard | **Plasma virtual keyboard (Maliit)** is the Claw's main on-screen keyboard | ouijabored66's pick; native Plasma keyboard for Gamescope/desktop/login |
+| Claw keyboard | **plasma-keyboard (KDE's Plasma virtual keyboard)** is the Claw's main on-screen keyboard | ouijabored66's pick; native Plasma keyboard for Gamescope/desktop/login |
 | Android apps | **Waydroid preinstalled** on both profiles (§8.1) | ouijabored66's pick 2026-11-26; Android apps/games run in a LineageOS container |
 | Gaming | **Gaming tools preinstalled** (§8.2) | ouijabored66's pick 2026-11-26; launchers, overlays, and compatibility layers ship in the image |
 | Software stores | **Bazaar + KDE Discover preinstalled**, Flathub preconfigured (§8.3) | ouijabored66's pick 2026-11-26; the immutable-friendly way to get apps |
@@ -195,7 +195,7 @@ At install/first boot a hook checks DMI (`product_name`); on the Claw:
   TDP adjustment, fan/overlay controls via hhd-ui in Gamescope.
 - **Gamescope session becomes the default** SDDM session on the Claw;
   Plasma X11 stays available for docked desktop use.
-- **Main on-screen keyboard: Plasma's virtual keyboard (Maliit)**,
+- **Main on-screen keyboard: plasma-keyboard (KDE's Plasma virtual keyboard)**,
   enabled by default (Plasma setting + SDDM greeter), covering
   Gamescope, desktop mode, and login. (ouijabored66's pick 2026-11-26.)
 - **Power:** s2idle suspend (Claw's native path); TDP defaults from
@@ -333,7 +333,7 @@ before building, so any image reproduces.
    strata consistent and working on both sides of the switch.
 8. Claw bare-metal (after 1–7): DMI profile fires; `hhd` running; Steam
    sees the emulated gamepad; TDP changes move real wattage; Gamescope
-   is default session; Maliit keyboard appears in Gamescope, desktop,
+   is default session; plasma-keyboard appears in Gamescope, desktop,
    and SDDM; suspend/resume (s2idle) ×3 cycles.
 9. Desktop hardware: amdgpu + Vulkan (`vulkaninfo --summary`) on Zen.
 10. Waydroid: boots to the Android home screen on the desktop (X11 via
@@ -352,7 +352,7 @@ before building, so any image reproduces.
   boot proven (tests 2–3).
 - **M3** — Update/rollback flow proven (test 4) — the immutability core.
 - **M4** — Bedrock native Debian proven (test 7, gating).
-- **M5** — Claw profile + HHD + Maliit proven (test 8).
+- **M5** — Claw profile + HHD + plasma-keyboard proven (test 8).
 - **M6** — Branding (name, os-release, wallpaper), install guide.
 
 ## 12. Risks / honest caveats

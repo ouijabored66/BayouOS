@@ -579,3 +579,76 @@ ouijabored66 authorized the M2 round. Builder: Muse Code (usage window reset 23:
 - **M2 is closed: installer proven, final configuration proven, USB
   written and verified.** Remaining before public release per plan:
   owner's own installs on desktop + Claw and a soak period.
+
+## 2026-11-27 (afternoon) — Builds 16–19: deferred apps, HHD, Waydroid, Claw keyboard
+
+### SPEC UPDATE 21 — on-screen keyboard: plasma-keyboard replaces Maliit
+
+Dylan asked for a panel on-screen-keyboard toggle button on the Claw profile,
+like the Onboard button on his PikaOS desktop, and it must force the keyboard
+up on demand (games like PokeMMO never request one). Maliit is not in Arch's
+official repos at all (AUR only, Qt5 stack). plasma-keyboard 6.8.3 is in extra
+and version-matches the image's Plasma 6.8.3. Dylan chose plasma-keyboard
+(2026-11-27 15:35 CST). Spec updated in both spec copies.
+
+### Build 16 — deferred app set + HHD + Waydroid (confirmation: FULL PASS)
+
+Bare-metal plan set by Dylan 2026-11-27 14:00 CST: build 16 with HHD + all the
+deferred apps, Claw installed first, Secure Boot off for the soak.
+
+- AUR vendored + pinned (PINNED, "Build 16 additions"): python-gevent-eventemitter,
+  python-inputs, python-steam, hhd, hhd-ui, protonplus, protonup-qt,
+  faugus-launcher, heroic-games-launcher-bin, waydroid-image. adjustor NOT
+  built: hhd's PKGBUILD has replaces=('adjustor') — upstream merged it into HHD.
+- build-aur.sh fixes: copy all upstream/ files (not just *.tar.*); skip the
+  upstream-checksum grep when PINNED col4 is SKIP; the pkgver check now sources
+  the PKGBUILD (handles indirection like ${_pkgver}).
+- Waydroid itself is an official extra package — installed via the payload
+  pacman transaction together with hhd, hhd-ui, protonplus, protonup-qt,
+  faugus-launcher, heroic-games-launcher-bin, python-inputs, python-steam.
+  waydroid-image built separately; system.img + vendor.img seeded at
+  usr/share/waydroid-extra/images/ (~2.33 GB). The two SourceForge zips (~1 GB)
+  and the Heroic .pacman binary (~112 MB) are NOT in git — over GitHub's
+  100 MB file limit; re-downloadable, checksums in PINNED.
+- ISO build 16: 10,987,503,616 bytes. Confirmation install (VM): "All done.",
+  no failure dialog; forensics all green (waydroid/hhd binaries, seeded images,
+  187 desktop files, subvolume roots UID 1000, grub default linux-zen); SDDM
+  preselected Plasma (Wayland); Konsole suite all green, 188 apps. Waydroid
+  reports "not initialized" — expected; first init is a bare-metal step.
+
+### Build 17 — Claw keyboard button (confirmation: install PASS, toggle half-fail)
+
+- plasma-keyboard installed into the payload (official extra).
+- Toggle: usr/local/bin/bayouos-toggle-keyboard + a .desktop entry
+  (Icon=input-keyboard-virtual). A Claw first-login service
+  (bayouos-claw-first-login) sets kwinrc [Wayland] InputMethod to the
+  plasma-keyboard desktop file and adds an org.kde.plasma.icon panel widget
+  pointing at the toggle; profile-select's Claw branch enables the service
+  globally and seeds kwinrc for existing users.
+- Confirmation (Claw SMBIOS "Claw A1M"): install clean, SDDM preselected
+  Gamescope, panel button present at first login, first tap showed the
+  keyboard with nothing focused. Second tap did NOT hide it: the toggle
+  called a setActive() method that does not exist on
+  org.kde.kwin.VirtualKeyboard. Live enumeration in the guest: the interface
+  has an `active` read-write PROPERTY, a read-only `visible` property, and a
+  forceActivate() method. Property-based toggling proven live in the guest.
+
+### Build 18 — DEFECTIVE SQUASH, discarded untested (process incident)
+
+The first re-squash ran mksquashfs as the unprivileged user. It exited 0 but
+stored ~90 permission-restricted files EMPTY ("Failed to read file" warnings)
+and came out 826 MB light. Caught by the size diff + a file-by-file comparison
+before any install test. RULE: mksquashfs for the payload runs as root, and
+size parity + zero "Failed to read" lines are checked before an ISO is built.
+
+### Build 19 — toggle fix (confirmation: FULL PASS)
+
+Toggle v2 reads `visible`; sets the `active` property false to hide, or true
+plus forceActivate() to show. Root re-squash: 6,560,755,712 bytes, zero
+"Failed to read". ISO build 19: 10,987,839,488 bytes.
+Confirmation (Claw SMBIOS): "All done."; SDDM preselected Gamescope; panel
+button present; full cycle on the shipped build — tap up, tap down, tap up.
+Spot suite green; kwinrc carries the InputMethod line; first-login marker
+present. USB rewritten with build 19 (dd exit 0; read-back cmp in progress
+at log time).
+USB verification completed 2026-11-27 ~17:05 CST: read-back cmp exit 0 — all 10,987,839,488 bytes on the stick identical to the build 19 ISO.
