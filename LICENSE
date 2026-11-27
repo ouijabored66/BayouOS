@@ -1,9 +1,28 @@
-Copyright (c) 2026 ouijabored66. All rights reserved.
+BayouOS License
 
-This software and its source code are proprietary. Except as expressly
-permitted by the author in writing, no part of this software may be
-copied, modified, distributed, sublicensed, or sold, in source or binary
-form.
+Copyright (c) 2026 ouijabored66. All rights reserved, except as granted below.
 
-Viewing or accessing this repository grants no rights or license to
-the software.
+Permission is granted to any person, free of charge, to:
+
+  * download, install, and use BayouOS on any computer they own or
+    control; and
+  * redistribute exact, unmodified copies of BayouOS, free of charge,
+    provided this license is included with every copy.
+
+The following are NOT permitted:
+
+  * selling, renting, leasing, or sublicensing BayouOS or any copy of
+    it, in whole or in part, for a fee or any other commercial
+    consideration;
+  * including BayouOS in a product or service that is sold; or
+  * distributing modified versions of BayouOS.
+
+No other rights are granted. The copyright holder retains all
+ownership of BayouOS.
+
+BayouOS is provided "AS IS", without warranty of any kind, express or
+implied, including but not limited to the warranties of
+merchantability, fitness for a particular purpose, and
+noninfringement. In no event shall the copyright holder be liable for
+any claim, damages, or other liability arising from the use of or
+inability to use BayouOS.
