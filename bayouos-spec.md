@@ -174,6 +174,11 @@ the *OS* is.
 - **Graphics, Claw:** Intel Arc iGPU — `vulkan-intel`,
   `intel-media-driver`, `thermald`, `intel-ucode` (ships beside
   amd-ucode; each machine uses its own).
+- **GPU scope (ouijabored66, 2026-11-27):** AMD + Intel only for now.
+  NVIDIA support is deferred to a later phase — ship no NVIDIA
+  drivers in the image (no `nvidia-utils`, no proprietary or DKMS
+  NVIDIA stack). The stock `linux-firmware` set is unchanged;
+  firmware blobs are not driver support.
 
 ## 7. Btrfs layout + handheld profile
 
