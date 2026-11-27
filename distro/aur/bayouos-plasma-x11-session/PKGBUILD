@@ -1,0 +1,27 @@
+# BayouOS local package: restores the Plasma X11 session that Arch's
+# Plasma 6.8 packaging dropped. Contents are taken unmodified from
+# Arch's own 6.7.5 packages (the last series that shipped them):
+#   usr/bin/startplasma-x11                <- plasma-workspace 6.7.5-3
+#   usr/share/xsessions/plasmax11.desktop  <- plasma-x11-session 6.7.5-3
+# kwin_x11 itself comes from the pinned AUR kwin-x11 package.
+pkgname=bayouos-plasma-x11-session
+pkgver=6.7.5
+pkgrel=1
+pkgdesc='Plasma X11 session files for BayouOS (from Arch 6.7.5 packages)'
+arch=(x86_64)
+url='https://kde.org/plasma-desktop/'
+license=(LGPL-2.0-or-later)
+depends=(plasma-workspace kwin-x11 xorg-server)
+source=(https://archive.archlinux.org/packages/p/plasma-workspace/plasma-workspace-6.7.5-3-x86_64.pkg.tar.zst
+        https://archive.archlinux.org/packages/p/plasma-x11-session/plasma-x11-session-6.7.5-3-x86_64.pkg.tar.zst)
+sha256sums=('83c48fb2e0c85607cd654a18d98ac32fc7d97112c326e58fc114805776fa5adf'
+            '690ab15a634e45b35170d5f64a84205b9f947acb34105ac47120aa6e754f397c')
+noextract=('plasma-workspace-6.7.5-3-x86_64.pkg.tar.zst'
+           'plasma-x11-session-6.7.5-3-x86_64.pkg.tar.zst')
+
+package() {
+  bsdtar -xf plasma-workspace-6.7.5-3-x86_64.pkg.tar.zst -C "$srcdir" usr/bin/startplasma-x11
+  bsdtar -xf plasma-x11-session-6.7.5-3-x86_64.pkg.tar.zst -C "$srcdir" usr/share/xsessions/plasmax11.desktop
+  install -Dm755 "$srcdir/usr/bin/startplasma-x11" "$pkgdir/usr/bin/startplasma-x11"
+  install -Dm644 "$srcdir/usr/share/xsessions/plasmax11.desktop" "$pkgdir/usr/share/xsessions/plasmax11.desktop"
+}

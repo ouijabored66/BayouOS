@@ -45,3 +45,6 @@ style:
 
 uploadServer:
     type:    "none"
+
+slideshow: "slideshow.qml"
+slideshowAPI: 2

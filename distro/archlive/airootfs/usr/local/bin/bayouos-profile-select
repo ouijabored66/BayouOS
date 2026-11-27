@@ -14,12 +14,12 @@ STATE_FILE=$STATE_DIR/state.conf
 
 case "$PRODUCT" in
   *Claw*|*A1M*)
-    SESSION=gamescope-session.desktop
+    SESSION=/usr/share/wayland-sessions/gamescope-session.desktop
     systemctl enable hhd.service --no-reload 2>/dev/null || true
     systemctl enable thermald.service --no-reload 2>/dev/null || true
     ;;
   *)
-    SESSION=plasmax11.desktop
+    SESSION=/usr/share/wayland-sessions/plasma.desktop
     ;;
 esac
 

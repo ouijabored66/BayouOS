@@ -41,7 +41,7 @@ Linux (Arch + immutable Btrfs deployments via ArkDep), SteamOS (immutable
 | Rollback | **Deployment switching at boot** (previous deployments kept in the boot menu) + boot assessment | Replaces snap-pac/Snapper for the root (§5). **Snapper guards `/home` — scoped** (ouijabored66's pick 2026-11-26, §7.1): documents/saves/configs only; games, caches, and Waydroid data live on their own unsnapshotted subvolumes |
 | Installer | **Calamares** (graphical) | ouijabored66's pick 2026-11-26: graphical installer |
 | Desktop | **KDE Plasma, minimal profile — confirmed** (ouijabored66, 2026-11-26) | The only major desktop still shipping both X11 and Wayland sessions (this design needs both, §7.2); native home of Maliit and Discover, already in the design; ouijabored66's current desktop on PikaOS |
-| Display sessions | **Plasma X11 = default**; **Gamescope session = secondary** (gaming); Plasma Wayland present, not default | ouijabored66's pick 2026-11-26 |
+| Display sessions | **Plasma Wayland = default**; **Gamescope session = secondary** (gaming); Plasma X11 ships via AUR kwin-x11 but is not a working desktop on Plasma 6.8 (libkscreen 6.8 is Wayland-only; plasmashell segfaults on X11 — build 14 finding) | ouijabored66's pick 2026-11-26, revised by ouijabored66 2026-11-27 |
 | Hardware targets | Desktop (AMD RX 6700 XT) **and MSI Claw A1M** (handheld profile, §7) | ouijabored66's two machines; one image, DMI-detected profiles |
 | Handheld support | **HHD (Handheld Daemon) preinstalled**, enabled on the handheld profile | Controller emulation, TDP control, overlay UI (ouijabored66's pick) |
 | Claw keyboard | **Plasma virtual keyboard (Maliit)** is the Claw's main on-screen keyboard | ouijabored66's pick; native Plasma keyboard for Gamescope/desktop/login |

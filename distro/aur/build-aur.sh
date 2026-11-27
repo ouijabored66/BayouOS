@@ -38,7 +38,7 @@ while read -r pkg ver snapsha upsha; do
     || { echo "PKGBUILD upstream sha256 mismatch for $pkg" >&2; exit 1; }
   # The upstream tarball itself is vendored; build offline from it.
   if [ -d "$AUR_DIR/$pkg/upstream" ]; then
-    for t in "$AUR_DIR/$pkg"/upstream/*.tar.gz; do
+    for t in "$AUR_DIR/$pkg"/upstream/*.tar.*; do
       cp "$t" "$srcdir/$(basename "$t")"
     done
   fi

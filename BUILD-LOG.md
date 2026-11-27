@@ -426,3 +426,156 @@ ouijabored66 authorized the M2 round. Builder: Muse Code (usage window reset 23:
 ## HOST NOTE — 2026-11-27 ~01:40 CST (Lumen, M2 host steps)
 - SPEC UPDATE 19: xtool added as a default preinstall at the owner's request (spec §8 + shareable list): single static binary in /usr/local/bin, pinned v1.24.0 sha256 dbfd9d72...a53dab59f. Placed directly into the woven payload tree during the host weave (it is already in the target disk, /usr/local/bin/xtool, mode 755).
 - Weave stage 2, boot 1: Bedrock hijack completed all 6 phases (brl present, strata arch/bedrock/hijacked/init/local staged pre-reboot), but the Debian fetch failed: hijack-and-fetch.sh calls bare `brl` after the hijack and brl is not on PATH until the first Bedrock-init boot (exit 127). The brl-fetch sid patch WAS applied. Fix in flight: boot 2 under Bedrock init with a fetch-only runner (absolute /bedrock/bin/brl path, CA bundle fix repeated), then disable the weave service and remove build artifacts before the stage-3 squash.
+
+## HOST LOG — 2026-11-27 (Lumen, M2 host steps 1–5, builds 1–15)
+
+### Step 1 — Calamares (done ~01:18 CST)
+- Calamares 3.4.2-2 compiled from the vendored AUR snapshot inside the
+  M0 Arch chroot; bayouos-local repo built in distro/archlive/custompkgs.
+- Two builder script bugs fixed + committed (21bc659): PINNED sha256
+  correction; build-aur.sh pkgver/pkgrel comparison patch (842ce51).
+
+### Step 2 — Payload weave (pivot)
+- The in-guest weave failed twice. PIVOT: the payload was built on a
+  copy of the proven M0 disk (distro/work-woven/payload.qcow2, 48G) —
+  strata arch/bedrock/debian carried over already hijacked.
+- Package attempts 1–3 via stratum chroot failed (alpm user, multilib,
+  pacman-7 chroot space check). Attempt 4 (host-payload.sh v2) worked:
+  pacman --root from the build chroot, CheckSpace off; stratum package
+  count 145 → 1,044 (the full M1 resolved list + linux/linux-zen/
+  linux-lts). xtool placed in the stratum (SPEC UPDATE 19).
+- Squash lineage (payload → airootfs bayouos-root.sfs, zstd level 3):
+  squash1–6 iterative; squash7 5,208,588,288 B; squash8 5,217,914,880 B;
+  squash9 POISONED (captured a 0-byte script during a stdin mishap —
+  discarded); squash10 5,217,918,976 B; squash11 5,237,342,208 B
+  (X11/theme round); squash12 = build 15 (same size, profile-select
+  text change only).
+
+### Step 3 — ISO builds
+- host-build-iso.sh: stages a copy of archlive, appends the
+  [bayouos-local] repo, runs mkarchiso inside the build chroot under a
+  private mount namespace. TRAP: a stale mkarchiso work dir makes the
+  next run exit 0 WITHOUT rebuilding — rm -rf it before every build.
+- Builds 1–15 all write distro/out/bayouos-2026.11.27-x86_64.iso.
+  Build 13 = 9,646,153,728 B; build 14 = 9,665,404,928 B;
+  build 15 = 9,665,355,776 B.
+
+### Installer bugs found + fixed during install tests (#1–#18)
+1. Branding slideshow key missing → slideshow.qml added.
+2. unpackfs loop-mount fails on the live overlayfs → bayouos-unpack-
+   prepare bind-mounts the lower sfs path (dontChroot, before unpackfs).
+3. Install scripts missing from the target → copied into the payload
+   skeleton + stratum calamares dirs (755).
+4. mkarchiso strips exec bits → profiledef.sh file_permissions entries
+   (RULE: every new airootfs script needs one).
+5. machineid chroot failure — a plain chroot sees only the Bedrock
+   skeleton → bayouos-chrootprep bind-mounts stratum usr→usr, usr/lib→
+   lib/lib64; bayouos-chrootcleanup unmounts before umount;
+   machineid.conf = systemd:true, dbus:false.
+6. users module: sudoers.d missing in skeleton etc → seeded.
+7. snapper needs --no-dbus + seeded /etc/conf.d/snapper and
+   /etc/snapper/configs in the skeleton etc.
+8/10. Initramfs defects: skeleton /lib/modules holds the real module
+   trees; chroot-prepare captures them into a private staging bind
+   BEFORE overlaying usr/lib, and binds stratum usr/bin → target/bin
+   (without it mkinitcpio's ldd silently produced library-less,
+   unbootable images — exit 0 is NOT proof; a boot is). New job
+   bayouos-initcpioall runs mkinitcpio -P and asserts all three
+   default images non-empty.
+9. grub-mkconfig empty → skeleton /etc/grub.d seeded from the stratum.
+11. Malformed fstab lines: in the installer chroot, blkid resolved to
+    busybox (ignores -o value) → fixed by the /bin bind (util-linux).
+12. M0 spike leftovers (m0-verify.service + guest sysrq scripts) powered
+    the system off ~41 s into every boot → purged from the payload by
+    explicit filename.
+13. sudo broken: /etc/sudoers is a Bedrock [global] etc file and only
+    existed in the stratum etc → moved into the payload skeleton etc.
+14. pacman broken: systemd mounts Calamares' @var over the stratum
+    /var, hiding /var/lib/pacman → stratum var content copied into the
+    payload skeleton /var.
+15. Boots to multi-user: stratum default.target repointed to
+    graphical.target in the payload.
+16/17. UNIFIED ROOT CAUSE: at runtime Bedrock serves only [global]-
+    listed files from the shared (skeleton) /etc; everything else
+    resolves to the init stratum's /etc. Calamares writes to the
+    skeleton, so non-global artifacts (systemd enablement incl.
+    display-manager.service, sudoers.d, snapper configs, sddm config)
+    were invisible after install → no SDDM, no sudo. FIX:
+    bayouos-etc-mirror (dontChroot, after bootloader): merges the
+    installer-written dirs/files from skeleton etc into stratum etc,
+    with assertions. Proven by host simulation, then by builds 12–15.
+18. User home subvolume dirs root-owned: a btrfs subvolume's root inode
+    keeps its creator's ownership and hides the mountpoint chown →
+    the app launcher was empty (kbuildsycoca6 could not write
+    ~/.cache). FIX: bayouos-homesubvols chowns the subvolume roots via
+    the top-level mount + the .local intermediates. Proven by a host
+    btrfs simulation, then by builds 13–15 disk forensics (UID 1000).
+
+### Install-test verdicts
+- Build 10: first full install pass. Build 11: first clean unpatched
+  install (exposed #16/#17). Build 12: clean; console suite all green;
+  exposed #18. **Build 13 (2026-11-27 ~10:40 CST): M2 PASS** — "All
+  done.", no failure dialog, SDDM up, Plasma login, launcher
+  populated, suite green (brl = arch/bedrock/debian, pacman, sddm/
+  firewalld/NetworkManager active, sudo, snapper, apt-listbugs).
+- Logo white-corner fix (owner's request): the Gator Roundel is now a
+  512×512 RGBA PNG (transparent corners) in all four locations
+  (Calamares branding, airootfs pixmaps, payload stratum pixmaps,
+  branding staging).
+
+### X11 round (owner's pick 2026-11-27 10:43: X11 default)
+- Plasma 6.8 dropped the X11 session upstream; Arch ships no kwin-x11.
+  Restored via AUR kwin-x11 6.7.5-5 (pinned snapshot + KDE tarball,
+  sha256-verified) + local package bayouos-plasma-x11-session (start-
+  plasma-x11 + plasmax11.desktop extracted from Arch's 6.7.5 archive
+  packages). Co-install check vs kwin 6.8.3: 0 file overlaps.
+- Theme round (owner's asks 10:57–10:59): local package
+  bayouos-theme-chromeos harvested from the owner's own host install —
+  ChromeOS-dark look-and-feel, ChromeOS desktop theme + Aurorae,
+  Tela/Tela-dark/Tela-light icons, Vimix cursors, Kvantum; the LnF
+  layout's default wallpaper patched to the BayouOS swamp image;
+  /etc/skel kdeglobals seeds LookAndFeelPackage for new users.
+- **Build 14 confirmation install: install clean, X11 session fatally
+  broken, three layers.** (1) bayouos-profile-select wrote the session
+  BASENAME into SDDM state.conf; SDDM matches the FULL PATH — fixed
+  and proven on the test disk. (2) Plasma 6.8.3 dropped
+  plasma-workspace-x11.target (restorable from 6.7.5; kcminit is gone
+  entirely and not needed). (3) FATAL: libkscreen 6.8.3 ships NO X11
+  backend — only KScreen::WaylandBackend is compiled in; upstream
+  removed the XRandR backend, so plasmashell sees zero screens and
+  segfaults in a loop on X11 (kwin_x11 itself runs fine; xrandr shows
+  the display healthy). Reproduced with the stock Breeze theme too.
+  Conclusion: Plasma 6.8's shell is Wayland-only; the AUR kwin route
+  cannot give a working X11 Plasma desktop.
+- **DECISION (owner, 2026-11-27 12:12 CST): Plasma Wayland is the
+  default session, Gamescope secondary.** Spec §2 row + §13 item 14
+  updated (SPEC UPDATE 20). The X11 packages still ship but X11 is not
+  the default and is not a working session on 6.8.
+
+### Build 15 — final M2 configuration, FULL PASS (2026-11-27 ~12:40 CST)
+- Only change vs build 14: bayouos-profile-select writes full paths —
+  desktop /usr/share/wayland-sessions/plasma.desktop, Claw
+  /usr/share/wayland-sessions/gamescope-session.desktop (squash12).
+- Clean install → "All done.", no failure dialog. Disk forensics:
+  profile-select carries the new paths as-installed; 6 initramfs
+  images; grub default = linux-zen; user kdeglobals carries
+  ChromeOS-dark; subvolume roots owned by UID 1000.
+- First boot: SDDM preselects Plasma (Wayland) with no manual step;
+  login lands on the ChromeOS-dark desktop with the alligator swamp
+  wallpaper — the default a new user sees after the installer.
+  Launcher All Applications populated; 169 entries in
+  /usr/share/applications. Konsole suite all green: brl arch/bedrock/
+  debian, bash 5.3.20-1, sddm/firewalld/NetworkManager active,
+  sudo uid=0, snapper config "home", strat debian apt-listbugs runs.
+- Screenshots: shot-desktop15.png, shot-apps15-1..5.png, shot-greeter
+  frames in the test archive.
+
+### USB (owner-authorized 2026-11-26; written 2026-11-27)
+- Target re-verified before writing: /dev/sda, SanDisk 3.2Gen1,
+  57.3 GB, partition label "VANILLA OS", not mounted.
+- dd of build 15 (9,665,355,776 B) exit 0 (the stick took ~10 min in
+  its final fsync flush — no errors). Read-back cmp of all
+  9,665,355,776 bytes: CMP-EXIT:0 — byte-for-byte identical.
+- **M2 is closed: installer proven, final configuration proven, USB
+  written and verified.** Remaining before public release per plan:
+  owner's own installs on desktop + Claw and a soak period.

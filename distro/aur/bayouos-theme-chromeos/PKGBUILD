@@ -1,0 +1,23 @@
+# BayouOS local package: the ChromeOS-dark global theme set, harvested
+# from the vinceliuice ChromeOS-kde-theme as installed and verified on
+# the build host (it is the distro's default look, per spec):
+#   plasma/look-and-feel/com.github.vinceliuice.ChromeOS-dark
+#     (its desktop layout is patched to default to the BayouOS swamp
+#      wallpaper instead of the theme's PastelHills image)
+#   plasma/desktoptheme/ChromeOS, color-schemes/ChromeOS*.colors,
+#   aurorae/themes/ChromeOS*
+#   wallpapers/BayouOS (the BayouOS swamp wallpaper)
+pkgname=bayouos-theme-chromeos
+pkgver=1.0
+pkgrel=2
+pkgdesc='ChromeOS-dark global theme set for BayouOS with the BayouOS swamp wallpaper'
+arch=(any)
+url='https://github.com/vinceliuice/ChromeOS-kde-theme'
+license=(GPL-3.0-or-later)
+depends=(vimix-cursors kvantum aurorae)
+source=(bayouos-theme-chromeos.tar.gz)
+sha256sums=('7e400d26289e93c4525740a8a989f9a2e9040fe276b9196ace08d15baf8eab56')
+
+package() {
+  cp -a "$srcdir/usr" "$pkgdir/"
+}

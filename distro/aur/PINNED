@@ -8,3 +8,4 @@
 #
 # Columns: package  AUR-version  snapshot-sha256  upstream-source-sha256
 calamares 3.4.2-2 a6e6abef13c10bd3055dd23877ee973e627eba5576281cd5abd6cbe9b6d0f8f4 733bbbb00dc9f84874bd5c22960952f317ea2537565431179fa2152b2fbfdccc
+kwin-x11 6.7.5-5 dc6ea154407deed8a0da237a8c508c3f1c99f827bb75d4bfc2485ad4250ffc20 995236b90e3e92626a4991dcea47c9fcfa9bf163fdf01f2abe00e467fc9f2291

@@ -49,7 +49,7 @@ strata).
 | Rollback | **Deployment switching at boot** (previous deployments kept in the boot menu) + boot assessment | Replaces snap-pac/Snapper for the root (§5). **Snapper guards `/home` — scoped** (§7.1): documents/saves/configs only; games, caches, and Waydroid data live on their own unsnapshotted subvolumes |
 | Installer | **Calamares** (graphical) | ouijabored66's pick: graphical installer |
 | Desktop | **KDE Plasma, minimal profile — confirmed** | The only major desktop still shipping both X11 and Wayland sessions (this design needs both, §7.2); native home of Maliit and Discover; ouijabored66's current desktop on PikaOS |
-| Display sessions | **Plasma X11 = default**; **Gamescope session = secondary** (gaming); Plasma Wayland present, not default | ouijabored66's pick |
+| Display sessions | **Plasma Wayland = default**; **Gamescope session = secondary** (gaming); Plasma X11 ships via AUR kwin-x11 but is not a working desktop on Plasma 6.8 (see §13 item 14) | ouijabored66's pick, revised 2026-11-27 |
 | Hardware targets | Desktop (AMD RX 6700 XT) **and MSI Claw A1M** (handheld profile, §7) | ouijabored66's two machines; one image, DMI-detected profiles |
 | Handheld support | **HHD (Handheld Daemon) preinstalled**, enabled on the handheld profile | Controller emulation, TDP control, overlay UI |
 | Claw keyboard | **Plasma virtual keyboard (Maliit)** is the Claw's main on-screen keyboard | Native Plasma keyboard for Gamescope/desktop/login |
@@ -552,3 +552,13 @@ definitions in git before building, so any image reproduces.
 12. Gaming tools: **preinstalled** (§8.2).
 13. Software stores: **Bazaar + KDE Discover** preinstalled, Flathub
     preconfigured.
+14. Default session (2026-11-27, supersedes the 2026-11-26 X11 pick):
+    **Plasma Wayland is the default session; Gamescope stays secondary.**
+    Build 14 proved the X11 desktop cannot work on Plasma 6.8: upstream
+    removed the XRandR backend from libkscreen (Wayland backend only), so
+    plasmashell segfaults on X11 even with AUR kwin-x11 6.7.5 restored.
+    The kwin-x11 + bayouos-plasma-x11-session packages still ship, but
+    X11 is not the default and is not presented as a working session.
+    Proven on build 15 (clean install, Wayland preselected by
+    bayouos-profile-select, ChromeOS-dark + swamp wallpaper on first
+    login).
