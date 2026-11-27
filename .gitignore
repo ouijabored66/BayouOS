@@ -11,3 +11,4 @@ bayouos-local*
 distro/work-iso/
 distro/work-woven/
 __pycache__/
+m2-test/
