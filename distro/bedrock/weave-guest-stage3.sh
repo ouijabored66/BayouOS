@@ -32,7 +32,7 @@ ln -sf /dev/null /mnt/target/bedrock/strata/arch/etc/systemd/system/systemd-firs
 
 echo "squashing woven tree..."
 mksquashfs /mnt/target /tmp/bayouos-root.sfs \
-  -comp zstd -Xcompression-level 3 \
+  -comp zstd -Xcompression-level 3 -noappend \
   -e proc sys dev run tmp mnt \
   || fail mksquashfs
 ls -la /tmp/bayouos-root.sfs

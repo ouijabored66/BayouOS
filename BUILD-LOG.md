@@ -908,3 +908,28 @@ the repo alone.
 - Build 19.3 (final) = 19.2 + the SPEC UPDATE 26 login +
   this update's two fixes, patched on the Claw (payload
   re-squashed as root; ISO sha512 verified).
+
+## SPEC UPDATE 28 — 2026-11-28 (the append bug; build 19.4)
+
+- ROOT CAUSE of the "no changes took effect" install tests
+  (19.2 login still black; 19.3 bedrock prompt + firstboot
+  still present): mksquashfs APPENDS to an existing output
+  file unless -noappend is given. The Claw payload rebuilds
+  re-squashed into the same filename, so every changed file's
+  OLD copy stayed in front and the new copy was buried as a
+  *_1 duplicate ("Source directory entry ... already used"
+  warnings in the rebuild logs). Installs faithfully laid
+  down the stale files. The airootfs squash already used
+  -noappend; the payload squash did not. Rules from now on:
+  every mksquashfs runs -noappend (weave-guest-stage3.sh
+  hardened here too), and every rebuild verifies the SHIPPED
+  ISO's own files (bedrock.conf value, theme presence, no
+  duplicate entries) — not the working trees.
+- welcome.conf: the internet check is removed from the
+  welcome page requirements. The install is fully offline
+  (pre-woven payload); the check was the only network-linked
+  step that could stall an install when the connection
+  dropped mid-install.
+- Build 19.4 = 19.3 contents + this update, packed fresh:
+  shipped-file verification passes (timeout = 0, dressed
+  Breeze ChromeOS login, firstboot masked, no duplicates).
