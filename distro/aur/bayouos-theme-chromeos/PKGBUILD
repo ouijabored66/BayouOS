@@ -7,17 +7,26 @@
 #   plasma/desktoptheme/ChromeOS, color-schemes/ChromeOS*.colors,
 #   aurorae/themes/ChromeOS*
 #   wallpapers/BayouOS (the BayouOS swamp wallpaper)
+#   usr/share/sddm/themes/ChromeOS — the matching SDDM login theme,
+#     taken from the upstream ChromeOS-kde repo (sddm/6.0 variant,
+#     pinned commit in source below) so the login screen is ChromeOS
+#     too, not the stock greeter (ouijabored66, 2026-11-27).
 pkgname=bayouos-theme-chromeos
 pkgver=1.0
-pkgrel=2
+pkgrel=3
 pkgdesc='ChromeOS-dark global theme set for BayouOS with the BayouOS swamp wallpaper'
 arch=(any)
 url='https://github.com/vinceliuice/ChromeOS-kde-theme'
 license=(GPL-3.0-or-later)
 depends=(vimix-cursors kvantum aurorae)
-source=(bayouos-theme-chromeos.tar.gz)
-sha256sums=('7e400d26289e93c4525740a8a989f9a2e9040fe276b9196ace08d15baf8eab56')
+source=(bayouos-theme-chromeos.tar.gz
+        "chromeos-kde-f3c111a.tar.gz::https://github.com/vinceliuice/ChromeOS-kde/archive/f3c111ad412ecd81aecb3592cee2f9c1bf67cc86.tar.gz")
+sha256sums=('7e400d26289e93c4525740a8a989f9a2e9040fe276b9196ace08d15baf8eab56'
+            '0e25bc8e5f8dca5ecb6ca9d1af48f57fb0720baae8bd94a74520b8657074ebd9')
 
 package() {
   cp -a "$srcdir/usr" "$pkgdir/"
+  install -dm755 "$pkgdir/usr/share/sddm/themes"
+  cp -a "$srcdir/ChromeOS-kde-f3c111ad412ecd81aecb3592cee2f9c1bf67cc86/sddm/6.0/ChromeOS" \
+    "$pkgdir/usr/share/sddm/themes/ChromeOS"
 }

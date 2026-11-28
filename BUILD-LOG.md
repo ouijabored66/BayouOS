@@ -714,3 +714,23 @@ now rewrites the [init] timeout to 0 and asserts both the timeout and
 the arch default landed in the target's bedrock.conf. Dylan's desktop
 got the same one-line change by hand the same night. The payload-side
 copies of the finalize script sync when the build rig is rebuilt.
+
+## 2026-11-27 (evening) — Login screen: ChromeOS SDDM theme
+
+Dylan: the login screen showed the stock SDDM theme, not ChromeOS.
+Two halves, both in this commit:
+- bayouos-theme-chromeos (pkgrel 3) now also ships the SDDM theme:
+  upstream vinceliuice/ChromeOS-kde sddm/6.0/ChromeOS from the
+  pinned-commit archive (sha256 0e25bc8e...), installed to
+  usr/share/sddm/themes/ChromeOS.
+- New installer step shellprocess@bayouos-sddmtheme (after
+  displaymanager, before etc-mirror): writes [Theme]
+  Current=ChromeOS to sddm.conf.d/10-bayouos.conf in both etc
+  layers — only when the theme is present in the target, with a
+  loud warning otherwise, so installs made before the theme
+  package rebuild keep the stock greeter instead of pointing at
+  a missing theme.
+Takes effect on installs once the payload is re-woven with the
+rebuilt theme package (build rig rebuild). Spec section 8 records
+the login theme as part of the default look. Committed via the
+GitHub connector from Lumen's VM (the desktop clone was offline).
