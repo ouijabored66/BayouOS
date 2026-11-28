@@ -884,3 +884,27 @@ the repo alone.
   internet connection dropped mid-install on the Claw install
   (reported 2026-11-28). To be diagnosed from the installed
   system's logs before the next build.
+
+## SPEC UPDATE 27 — 2026-11-28 (first-boot friction removed; build 19.3 final)
+
+- Bedrock init menu: ouijabored66's Claw install from 19.2
+  still demanded "press 1, Enter" at every boot — the
+  installer-side finalize rewrite of bedrock.conf timeout
+  (1b38a3a) did not land there. The payload now ships
+  `timeout = 0` directly: weave-guest-stage3.sh rewrites it in
+  the woven tree before the squash and asserts the result.
+  Installs boot straight into Arch with nothing typed.
+- systemd-firstboot: the blue console "Initial Setup /
+  Welcome to BayouOS!" screen that demanded a typed timezone
+  BEFORE the installer (ouijabored66's photo, 2026-11-28) is
+  systemd-firstboot, triggered because the payload and live
+  machine-id start as "uninitialized". It is now masked
+  (symlink to /dev/null) in the payload's arch stratum via
+  weave-guest-stage3.sh, and in the live profile's airootfs
+  (applied to the profile tree; the symlink syncs to this repo
+  with the next full clone push — the connector cannot carry
+  symlinks). The Calamares installer's own timezone page is
+  unchanged, at ouijabored66's direction.
+- Build 19.3 (final) = 19.2 + the SPEC UPDATE 26 login +
+  this update's two fixes, patched on the Claw (payload
+  re-squashed as root; ISO sha512 verified).

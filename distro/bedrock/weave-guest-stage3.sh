@@ -16,6 +16,20 @@ fail() { echo "weave-stage3: $*" >&2; exit 1; }
 mkdir -p /mnt/target
 mount "${TARGET_DISK}1" /mnt/target || fail mount
 
+# BayouOS first-boot experience (SPEC UPDATE 27, 2026-11-28):
+# boot straight into Arch — the Bedrock init menu countdown is
+# pointless friction on a single-init distro (the installer-side
+# finalize rewrite of this value did not land on the first Claw
+# install, so it is baked into the payload here) — and never run
+# systemd-firstboot: the payload's machine-id starts
+# "uninitialized", which triggers its blue console "Initial
+# Setup" screen demanding a typed timezone before the installer
+# appears. Calamares and KDE handle everything it would ask.
+sed -i 's/^timeout = .*/timeout = 0/' /mnt/target/bedrock/etc/bedrock.conf
+grep -q '^timeout = 0' /mnt/target/bedrock/etc/bedrock.conf || fail bedrock-timeout
+mkdir -p /mnt/target/bedrock/strata/arch/etc/systemd/system
+ln -sf /dev/null /mnt/target/bedrock/strata/arch/etc/systemd/system/systemd-firstboot.service
+
 echo "squashing woven tree..."
 mksquashfs /mnt/target /tmp/bayouos-root.sfs \
   -comp zstd -Xcompression-level 3 \
