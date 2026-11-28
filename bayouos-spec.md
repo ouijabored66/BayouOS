@@ -349,9 +349,12 @@ Theme packages are fetched and pinned at image-build time like the
 other pinned items (§8 preamble). The **default wallpaper is the
 BayouOS swamp image** (branding asset, §13 / M6) on both profiles,
 overriding the theme's own default wallpaper. The **SDDM login
-screen uses the matching ChromeOS SDDM theme** (upstream ChromeOS-kde
-`sddm/6.0`, shipped by the theme package and selected by the
-installer) — not the stock greeter (ouijabored66, 2026-11-27).
+screen was to use the matching ChromeOS SDDM theme** (upstream
+ChromeOS-kde `sddm/6.0`, shipped by the theme package and selected
+by the installer) — **HOTFIX 2026-11-27 (SPEC UPDATE 24): selection
+disabled after the first build-19.1 install's greeter drew a black
+screen; installs keep the stock greeter until the theme is proven
+from a greeter log.** (ouijabored66, 2026-11-27).
 
 **Sessions:** `gamescope` + a session script we ship in the overlay
 (`/usr/share/wayland-sessions/gamescope-session.desktop`) — no AUR

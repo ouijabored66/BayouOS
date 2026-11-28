@@ -802,3 +802,26 @@ as root; ISO rebuilt with xorriso replaying the original boot
 structures) and published as split parts on a GitHub Release. A
 clean build 20 from the rebuilt rig must reproduce all of it from
 the repo alone.
+
+## SPEC UPDATE 24 — 2026-11-27 (SDDM theme hotfix; build 19.2)
+
+- First bare-metal install of build 19.1 (desktop, RX 6700 XT):
+  the installer ran fine and the system booted normally, but the
+  SDDM greeter drew a black screen — SDDM active, text console
+  fine, same across reboots. Build 19's stock greeter worked on
+  this hardware; the only install-time delta touching the
+  greeter is the ChromeOS theme selection added in c821ee9.
+  Suspected, not proven (no greeter log captured yet).
+- Hotfix: `bayouos-sddmtheme.sh` now selects nothing — installs
+  keep the stock greeter. The ChromeOS theme files still ship in
+  the theme package. Re-enable only after a greeter log proves
+  the theme loads. Spec §8 annotated to match.
+- Build 19.2 = the 19.1 image with only this step changed
+  (patched on the Claw from the verified 19.1 stick read-back;
+  payload untouched).
+- Correction to SPEC UPDATE 23's wording: the GitHub Release
+  upload did not happen — ouijabored66 chose the USB write
+  first; the split parts remain staged on the desktop.
+- The 19.1-installed desktop still needs the manual unpick on
+  its console (move /etc/sddm.conf.d/10-bayouos.conf aside,
+  restart sddm) until it is reinstalled from 19.2.
