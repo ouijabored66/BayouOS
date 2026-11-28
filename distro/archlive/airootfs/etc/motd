@@ -1,7 +1,12 @@
 BayouOS live image.
 
-This is a mutable Bedrock system in design: an Arch stratum plus a
-native Debian sid stratum. There is no read-only root and no ArkDep.
-The Bedrock hijack + `brl fetch debian` steps are in
-/usr/local/share/bayouos/bedrock/hijack-and-fetch.sh. They run against
-an installed writable disk, not against this live squashfs.
+The graphical installer opens automatically on this machine's
+display (Ctrl+Alt+F2). This shell (tty1) stays available for
+troubleshooting.
+
+Internet: Ethernet connects automatically. For Wi-Fi, run
+    nmtui
+here, join your network, then switch back with Ctrl+Alt+F2.
+
+If you closed the installer, reopen it with:
+    bayouos-live-installer

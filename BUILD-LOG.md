@@ -652,3 +652,51 @@ Spot suite green; kwinrc carries the InputMethod line; first-login marker
 present. USB rewritten with build 19 (dd exit 0; read-back cmp in progress
 at log time).
 USB verification completed 2026-11-27 ~17:05 CST: read-back cmp exit 0 — all 10,987,839,488 bytes on the stick identical to the build 19 ISO.
+
+## 2026-11-27 (evening) — BUG #19: installed system does not boot via GRUB on bare metal; three installer fixes
+
+**Bug #19.** First bare-metal install (desktop, build 19 ISO): Calamares
+completed, but first boot failed at GRUB for every kernel entry:
+`grub_verifiers_open:156:premature end of file /@/boot/vmlinuz-linux-zen`.
+The installed files are intact (vmlinuz-linux-zen is exactly 18,735,616
+bytes; Linux reads them fine) — GRUB 2.16's Btrfs reader short-reads the
+large boot files on the installed filesystem. Ruled out on the live
+system: block-group-tree (dump-super incompat_flags 0x371, not set),
+compression (kernel extent is not stored encoded), and file damage
+(sha256-stable across a true physical rewrite). The coreutils `cp`
+reflink default also faked an early "rewrite" test — z.new shared the
+original extent, so nothing had actually been rewritten.
+Why the VMs missed it: every install test booted the installed disk by
+QEMU direct kernel boot because the rig's GRUB menu ignored Enter, so
+GRUB never read the installed kernels until bare metal. Verification
+rule going forward: install tests must boot through GRUB itself.
+
+**Workaround proven on the desktop the same night:** kernels + initramfs
++ microcode copied to the FAT ESP and booted from there (GRUB command
+line), then made permanent with a "BayouOS ESP" entry in
+/etc/grub.d/40_custom as the default; a pacman hook
+(bayouos-sync-boot) refreshes the ESP copies on kernel updates. The
+desktop now reboots unattended into BayouOS (verified 2026-11-27 18:29).
+
+**SPEC UPDATE 22 — installer fixes (this commit):**
+1. Boot layout: the ESP is 2 GiB and mounts at /boot (was 512 MiB at
+   /boot/efi) — partition.conf. Kernels, initramfs and /boot/grub all
+   live on FAT where GRUB reads them natively; fstab and grub-install
+   follow the mount point automatically. Spec section 7.1 updated in
+   bayouos-spec.md and build-spec.md.
+2. Live image auto-starts the graphical installer: new
+   bayouos-live-installer.service + /usr/local/bin/bayouos-live-installer
+   (Xorg on vt2 + Calamares), enabled in the live airootfs; tty1 keeps
+   the root shell for troubleshooting. The live /etc/motd is rewritten
+   as user instructions (it previously showed builder notes about the
+   Bedrock hijack and sent users to a nonexistent `brl` command).
+3. Live image networking: NetworkManager.service is enabled in the
+   live airootfs (it was installed but never enabled, so the installer
+   ran offline and the Welcome page stalled on its internet check).
+   Ethernet is automatic; the MOTD documents nmtui for Wi-Fi.
+
+Status: fixes are in the profile for the next build (build 20). A full
+ISO rebuild + VM install test booting through GRUB is still owed — the
+build rig (payload, M0 disk, ISOs) was on the desktop disk erased by
+this install and must be rebuilt first. The boot mechanism itself is
+proven on bare metal (see the workaround above).

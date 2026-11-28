@@ -196,7 +196,7 @@ the *OS* is.
 | `@swap` | `/swap` | Swapfile only: no compression, no CoW |
 
 Mount options: `compress=zstd:1,noatime,space_cache=v2` (writable
-vols). ESP: FAT32, 512 MB–1 GB at `/boot/efi`. **Swap: swapfile on
+vols). ESP: FAT32, 2 GiB at `/boot` (bug #19: GRUB cannot read the kernels from the Btrfs root, so the ESP holds /boot itself and GRUB reads FAT natively). **Swap: swapfile on
 @swap** (no zram), sized equal to RAM (32 GB desktop, 16 GB Claw) so
 hibernation stays possible even though neither machine hibernates by
 default today.

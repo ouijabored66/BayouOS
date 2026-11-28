@@ -25,6 +25,7 @@ file_permissions=(
   ["/usr/local/bin/bayouos-boot-marker"]="0:0:755"
   ["/usr/local/share/bayouos/bedrock/hijack-and-fetch.sh"]="0:0:755"
   ["/usr/local/bin/bayouos-profile-select"]="0:0:755"
+  ["/usr/local/bin/bayouos-live-installer"]="0:0:755"
   ["/usr/local/share/bayouos/calamares/bayouos-bedrock-finalize.sh"]="0:0:755"
   ["/usr/local/share/bayouos/calamares/bayouos-homesubvols.sh"]="0:0:755"
   ["/usr/local/share/bayouos/calamares/bayouos-snapper.sh"]="0:0:755"
