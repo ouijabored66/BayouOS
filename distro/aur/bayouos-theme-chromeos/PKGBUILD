@@ -11,22 +11,50 @@
 #     taken from the upstream ChromeOS-kde repo (sddm/6.0 variant,
 #     pinned commit in source below) so the login screen is ChromeOS
 #     too, not the stock greeter (ouijabored66, 2026-11-27).
+#
+# pkgrel 4 (2026-11-27, SPEC UPDATE 25): the upstream sddm/6.0
+# theme is a stale Plasma 5-era port — its Main.qml calls for
+# VirtualKeyboardLoader, a type Plasma 6 removed, so the SDDM
+# greeter's root object fails to build and the login screen is
+# BLACK (proven on the first build-19.1 bare-metal install and by
+# an A/B load test: unpatched theme creates no objects, patched
+# theme loads). Fix, mirroring upstream Breeze 6.x: ship the
+# local VirtualKeyboard component pair (vendored next to this
+# PKGBUILD from plasma-workspace 6.8's stock breeze theme,
+# LGPL-2.0-or-later like the rest of the theme) and rename the
+# three stale references in Main.qml (VirtualKeyboardLoader ->
+# VirtualKeyboard, inputPanel.keyboardActive ->
+# inputPanel.keyboardVisible, inputPanel.showHide() ->
+# inputPanel.toggle()).
 pkgname=bayouos-theme-chromeos
 pkgver=1.0
-pkgrel=3
+pkgrel=4
 pkgdesc='ChromeOS-dark global theme set for BayouOS with the BayouOS swamp wallpaper'
 arch=(any)
 url='https://github.com/vinceliuice/ChromeOS-kde-theme'
 license=(GPL-3.0-or-later)
 depends=(vimix-cursors kvantum aurorae)
 source=(bayouos-theme-chromeos.tar.gz
-        "chromeos-kde-f3c111a.tar.gz::https://github.com/vinceliuice/ChromeOS-kde/archive/f3c111ad412ecd81aecb3592cee2f9c1bf67cc86.tar.gz")
+        "chromeos-kde-f3c111a.tar.gz::https://github.com/vinceliuice/ChromeOS-kde/archive/f3c111ad412ecd81aecb3592cee2f9c1bf67cc86.tar.gz"
+        VirtualKeyboard.qml
+        QtVirtualKeyboard.qml)
 sha256sums=('7e400d26289e93c4525740a8a989f9a2e9040fe276b9196ace08d15baf8eab56'
-            '0e25bc8e5f8dca5ecb6ca9d1af48f57fb0720baae8bd94a74520b8657074ebd9')
+            '0e25bc8e5f8dca5ecb6ca9d1af48f57fb0720baae8bd94a74520b8657074ebd9'
+            '3656295fb66a0824235b30d7eded0adac94316683308e635add533141a3fc088'
+            'b460b139ae8ffbb29a493e4103750a65f8a696e5ce13edc218411a0ea8d28153')
 
 package() {
   cp -a "$srcdir/usr" "$pkgdir/"
   install -dm755 "$pkgdir/usr/share/sddm/themes"
   cp -a "$srcdir/ChromeOS-kde-f3c111ad412ecd81aecb3592cee2f9c1bf67cc86/sddm/6.0/ChromeOS" \
     "$pkgdir/usr/share/sddm/themes/ChromeOS"
+  # Plasma 6 keyboard fix (see header): component pair + renames.
+  install -m644 "$srcdir/VirtualKeyboard.qml" "$srcdir/QtVirtualKeyboard.qml" \
+    "$pkgdir/usr/share/sddm/themes/ChromeOS/"
+  sed -i 's/VirtualKeyboardLoader/VirtualKeyboard/' \
+    "$pkgdir/usr/share/sddm/themes/ChromeOS/Main.qml"
+  sed -i 's/inputPanel\.keyboardActive/inputPanel.keyboardVisible/g' \
+    "$pkgdir/usr/share/sddm/themes/ChromeOS/Main.qml"
+  sed -i 's/inputPanel\.showHide()/inputPanel.toggle()/' \
+    "$pkgdir/usr/share/sddm/themes/ChromeOS/Main.qml"
 }

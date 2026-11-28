@@ -351,10 +351,11 @@ BayouOS swamp image** (branding asset, §13 / M6) on both profiles,
 overriding the theme's own default wallpaper. The **SDDM login
 screen was to use the matching ChromeOS SDDM theme** (upstream
 ChromeOS-kde `sddm/6.0`, shipped by the theme package and selected
-by the installer) — **HOTFIX 2026-11-27 (SPEC UPDATE 24): selection
-disabled after the first build-19.1 install's greeter drew a black
-screen; installs keep the stock greeter until the theme is proven
-from a greeter log.** (ouijabored66, 2026-11-27).
+by the installer) — not the stock greeter (ouijabored66,
+2026-11-27). The theme as shipped upstream is a stale Plasma 5-era
+port whose Main.qml references a type Plasma 6 removed; the theme
+package patches it (pkgrel 4, SPEC UPDATE 25) so the greeter
+actually loads.
 
 **Sessions:** `gamescope` + a session script we ship in the overlay
 (`/usr/share/wayland-sessions/gamescope-session.desktop`) — no AUR

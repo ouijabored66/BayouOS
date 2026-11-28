@@ -825,3 +825,35 @@ the repo alone.
 - The 19.1-installed desktop still needs the manual unpick on
   its console (move /etc/sddm.conf.d/10-bayouos.conf aside,
   restart sddm) until it is reinstalled from 19.2.
+
+## SPEC UPDATE 25 — 2026-11-27 (ChromeOS SDDM theme actually fixed; build 19.2)
+
+- SPEC UPDATE 24's stock-greeter hotfix is REVERTED at
+  ouijabored66's direction ("I want the ChromeOS login theme, not
+  the stock — fix the ChromeOS theme login"). The sddmtheme step
+  again selects ChromeOS; the theme itself is fixed instead.
+- Root cause (proven, not suspected): the upstream sddm/6.0
+  theme's Main.qml is a Plasma 5-era port. It instantiates
+  `VirtualKeyboardLoader` and reads `inputPanel.keyboardActive` /
+  `inputPanel.showHide()` — Plasma 6 removed that type (the stock
+  Breeze theme now ships a local `VirtualKeyboard` component with
+  `keyboardVisible` / `toggle()`). Nothing in the image provides
+  VirtualKeyboardLoader (all QML module qmldirs searched), so the
+  greeter's root object fails to build: SDDM active, black
+  screen, console fine. A/B load test in a chroot of the 19.1
+  payload (payload's own qml runtime): unpatched theme — "Did
+  not load any objects", exit 2; Breeze control — loads; patched
+  ChromeOS — loads and runs like Breeze. Every other import of
+  the theme (Kirigami, libplasma, plasma5support, Qt5Compat,
+  breeze-components) is present in the payload; file modes were
+  fine.
+- Fix: theme package pkgrel 4 — vendored VirtualKeyboard.qml +
+  QtVirtualKeyboard.qml (from plasma-workspace 6.8's stock breeze
+  theme, LGPL) installed into the ChromeOS theme dir, and the
+  three stale references in Main.qml renamed via sed in
+  package(). Build 19.2 = the 19.1 image with the patched theme
+  files in the payload (patched on the Claw; payload re-squashed
+  as root; nothing else changed).
+- Still owed for the 19.1-installed desktop: reinstall from 19.2,
+  or copy the two QML files + patched Main.qml into its theme dir
+  by hand.
