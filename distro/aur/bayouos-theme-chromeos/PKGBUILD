@@ -7,54 +7,60 @@
 #   plasma/desktoptheme/ChromeOS, color-schemes/ChromeOS*.colors,
 #   aurorae/themes/ChromeOS*
 #   wallpapers/BayouOS (the BayouOS swamp wallpaper)
-#   usr/share/sddm/themes/ChromeOS — the matching SDDM login theme,
-#     taken from the upstream ChromeOS-kde repo (sddm/6.0 variant,
-#     pinned commit in source below) so the login screen is ChromeOS
-#     too, not the stock greeter (ouijabored66, 2026-11-27).
+#   usr/share/sddm/themes/ChromeOS — the SDDM login theme, so the
+#     login screen is ChromeOS too, not the stock greeter
+#     (ouijabored66, 2026-11-27).
 #
-# pkgrel 4 (2026-11-27, SPEC UPDATE 25): the upstream sddm/6.0
-# theme is a stale Plasma 5-era port — its Main.qml calls for
-# VirtualKeyboardLoader, a type Plasma 6 removed, so the SDDM
-# greeter's root object fails to build and the login screen is
-# BLACK (proven on the first build-19.1 bare-metal install and by
-# an A/B load test: unpatched theme creates no objects, patched
-# theme loads). Fix, mirroring upstream Breeze 6.x: ship the
-# local VirtualKeyboard component pair (vendored next to this
-# PKGBUILD from plasma-workspace 6.8's stock breeze theme,
-# LGPL-2.0-or-later like the rest of the theme) and rename the
-# three stale references in Main.qml (VirtualKeyboardLoader ->
-# VirtualKeyboard, inputPanel.keyboardActive ->
-# inputPanel.keyboardVisible, inputPanel.showHide() ->
-# inputPanel.toggle()).
+# pkgrel 5 (2026-11-28, SPEC UPDATE 26): the SDDM theme is NO
+# LONGER the upstream vinceliuice theme. That theme blacked the
+# greeter on the first build-19.1 install; pkgrel 4 patched its
+# stale Plasma 5-era VirtualKeyboardLoader reference (SPEC UPDATE
+# 25) and the patched theme passed a QML load test, but build
+# 19.2 STILL failed at the login screen on the Claw — a second
+# fault in the upstream theme was never isolated (no greeter log
+# was captured). At ouijabored66's direction the login is now
+# built from the STOCK BREEZE theme — the code that provably
+# renders on his hardware — dressed as ChromeOS: the breeze theme
+# directory copied at package time, with the ChromeOS background
+# image and logo taken from the upstream tarball and the accent
+# color, background and name set in theme.conf/metadata. The
+# theme directory stays named ChromeOS so the installer's
+# sddmtheme step is unchanged.
 pkgname=bayouos-theme-chromeos
 pkgver=1.0
-pkgrel=4
+pkgrel=5
 pkgdesc='ChromeOS-dark global theme set for BayouOS with the BayouOS swamp wallpaper'
 arch=(any)
 url='https://github.com/vinceliuice/ChromeOS-kde-theme'
 license=(GPL-3.0-or-later)
 depends=(vimix-cursors kvantum aurorae)
+makedepends=(plasma-workspace)
 source=(bayouos-theme-chromeos.tar.gz
-        "chromeos-kde-f3c111a.tar.gz::https://github.com/vinceliuice/ChromeOS-kde/archive/f3c111ad412ecd81aecb3592cee2f9c1bf67cc86.tar.gz"
-        VirtualKeyboard.qml
-        QtVirtualKeyboard.qml)
+        "chromeos-kde-f3c111a.tar.gz::https://github.com/vinceliuice/ChromeOS-kde/archive/f3c111ad412ecd81aecb3592cee2f9c1bf67cc86.tar.gz")
 sha256sums=('7e400d26289e93c4525740a8a989f9a2e9040fe276b9196ace08d15baf8eab56'
-            '0e25bc8e5f8dca5ecb6ca9d1af48f57fb0720baae8bd94a74520b8657074ebd9'
-            '3656295fb66a0824235b30d7eded0adac94316683308e635add533141a3fc088'
-            'b460b139ae8ffbb29a493e4103750a65f8a696e5ce13edc218411a0ea8d28153')
+            '0e25bc8e5f8dca5ecb6ca9d1af48f57fb0720baae8bd94a74520b8657074ebd9')
 
 package() {
   cp -a "$srcdir/usr" "$pkgdir/"
   install -dm755 "$pkgdir/usr/share/sddm/themes"
-  cp -a "$srcdir/ChromeOS-kde-f3c111ad412ecd81aecb3592cee2f9c1bf67cc86/sddm/6.0/ChromeOS" \
-    "$pkgdir/usr/share/sddm/themes/ChromeOS"
-  # Plasma 6 keyboard fix (see header): component pair + renames.
-  install -m644 "$srcdir/VirtualKeyboard.qml" "$srcdir/QtVirtualKeyboard.qml" \
-    "$pkgdir/usr/share/sddm/themes/ChromeOS/"
-  sed -i 's/VirtualKeyboardLoader/VirtualKeyboard/' \
-    "$pkgdir/usr/share/sddm/themes/ChromeOS/Main.qml"
-  sed -i 's/inputPanel\.keyboardActive/inputPanel.keyboardVisible/g' \
-    "$pkgdir/usr/share/sddm/themes/ChromeOS/Main.qml"
-  sed -i 's/inputPanel\.showHide()/inputPanel.toggle()/' \
-    "$pkgdir/usr/share/sddm/themes/ChromeOS/Main.qml"
+  # Stock Breeze code, ChromeOS dress (see header).
+  cp -a /usr/share/sddm/themes/breeze "$pkgdir/usr/share/sddm/themes/ChromeOS"
+  install -m644 "$srcdir/ChromeOS-kde-f3c111ad412ecd81aecb3592cee2f9c1bf67cc86/sddm/6.0/ChromeOS/background.jpg" \
+    "$pkgdir/usr/share/sddm/themes/ChromeOS/background.jpg"
+  install -m644 "$srcdir/ChromeOS-kde-f3c111ad412ecd81aecb3592cee2f9c1bf67cc86/sddm/6.0/ChromeOS/default-logo.svg" \
+    "$pkgdir/usr/share/sddm/themes/ChromeOS/default-logo.svg"
+  rm -f "$pkgdir/usr/share/sddm/themes/ChromeOS/theme.conf.user"
+  cat > "$pkgdir/usr/share/sddm/themes/ChromeOS/theme.conf" << 'EOF'
+[General]
+showlogo=hidden
+showClock=true
+logo=/usr/share/sddm/themes/ChromeOS/default-logo.svg
+type=image
+color=#1A73E8
+fontSize=10
+background=/usr/share/sddm/themes/ChromeOS/background.jpg
+needsFullUserModel=false
+EOF
+  sed -i 's/^Name=Breeze/Name=ChromeOS/' \
+    "$pkgdir/usr/share/sddm/themes/ChromeOS/metadata.desktop"
 }

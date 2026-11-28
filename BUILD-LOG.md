@@ -857,3 +857,30 @@ the repo alone.
 - Still owed for the 19.1-installed desktop: reinstall from 19.2,
   or copy the two QML files + patched Main.qml into its theme dir
   by hand.
+
+## SPEC UPDATE 26 — 2026-11-28 (SDDM login rebuilt from stock Breeze; build 19.3)
+
+- Build 19.2's login screen STILL failed on the Claw install,
+  even with SPEC UPDATE 25's VirtualKeyboardLoader patch (which
+  passed a QML load test in a chroot). The upstream ChromeOS
+  theme evidently carries a second fault; it was never isolated
+  because no greeter log was captured from a failed boot.
+  Recorded honestly: a load test is not a render test.
+- At ouijabored66's direction ("build the ChromeOS login from
+  the stock theme"), the SDDM theme named ChromeOS is now the
+  STOCK BREEZE theme — the exact QML that rendered on his
+  desktop under build 19 — dressed as ChromeOS: upstream
+  background.jpg + default-logo.svg, accent color #1A73E8 and
+  background path in theme.conf, Name=ChromeOS in
+  metadata.desktop. Theme package pkgrel 5 builds it by copying
+  the build system's breeze theme (makedepends plasma-workspace)
+  and applying the dressing; the pkgrel 4 vendored
+  VirtualKeyboard pair is dropped (breeze ships its own). The
+  installer sddmtheme step is unchanged (Current=ChromeOS).
+- Build 19.3 = the 19.2 image with this theme swapped into the
+  payload (patched on the Claw; payload re-squashed as root;
+  nothing else changed).
+- Separate known bug, not fixed in 19.3: the live installer's
+  internet connection dropped mid-install on the Claw install
+  (reported 2026-11-28). To be diagnosed from the installed
+  system's logs before the next build.

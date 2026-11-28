@@ -352,10 +352,11 @@ overriding the theme's own default wallpaper. The **SDDM login
 screen was to use the matching ChromeOS SDDM theme** (upstream
 ChromeOS-kde `sddm/6.0`, shipped by the theme package and selected
 by the installer) — not the stock greeter (ouijabored66,
-2026-11-27). The theme as shipped upstream is a stale Plasma 5-era
-port whose Main.qml references a type Plasma 6 removed; the theme
-package patches it (pkgrel 4, SPEC UPDATE 25) so the greeter
-actually loads.
+2026-11-27). The login theme itself is the stock Breeze theme
+dressed as ChromeOS (ChromeOS background, accent color, logo and
+name; theme package pkgrel 5, SPEC UPDATE 26): the upstream
+ChromeOS SDDM theme failed at the greeter on two builds and is
+not used.
 
 **Sessions:** `gamescope` + a session script we ship in the overlay
 (`/usr/share/wayland-sessions/gamescope-session.desktop`) — no AUR
