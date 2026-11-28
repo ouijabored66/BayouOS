@@ -933,3 +933,33 @@ the repo alone.
 - Build 19.4 = 19.3 contents + this update, packed fresh:
   shipped-file verification passes (timeout = 0, dressed
   Breeze ChromeOS login, firstboot masked, no duplicates).
+
+## SPEC UPDATE 29 — 2026-11-28 (bug #20: no sddm user on installs; build 19.5)
+
+- SYMPTOM (19.4 desktop install): installer, Bedrock skip and
+  firstboot fixes all pass; login screen black, no login box.
+  The sddm journal on the installed system shows the display
+  server starting and the ChromeOS theme config loading, then:
+    getpwnam_r("sddm") username not found!
+    Failed to find the sddm user
+    sddm-helper exited with 3 / Greeter stopped
+  An A/B run of the real sddm-greeter-qt6 inside the payload
+  (ChromeOS and stock Breeze) rendered fine — the greeter and
+  themes were never the problem on 19.4.
+- ROOT CAUSE: /etc/passwd and /etc/group are Bedrock [global]
+  files served from the skeleton etc. The skeleton copies are
+  Bedrock's weave-time merge of the strata passwd files.
+  Package users created in the arch stratum after that merge
+  (sddm 960, polkitd 102, avahi, cups, flatpak, fwupd, saned,
+  dnsmasq, passim, pcscd) exist in the stratum passwd but not
+  in the skeleton one, so they do not exist at runtime.
+- FIX: new installer step shellprocess@bayouos-passwdmerge
+  (after etcmirror, before chrootcleanup): merges every
+  stratum passwd/group/shadow/gshadow entry whose name is
+  missing from the target's skeleton files, verbatim (uid/gid
+  preserved). Hard-fails the install if sddm is still missing
+  afterwards. Simulated against a fake target before the
+  rebuild: sddm/polkitd/avahi merged, installer user intact,
+  skeleton entries preserved, no duplicates.
+- Build 19.5 = 19.4 + this step (airootfs-only change; the
+  payload is untouched).
