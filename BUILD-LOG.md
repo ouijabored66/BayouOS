@@ -963,3 +963,32 @@ the repo alone.
   skeleton entries preserved, no duplicates.
 - Build 19.5 = 19.4 + this step (airootfs-only change; the
   payload is untouched).
+
+## SPEC UPDATE 30 — 2026-11-28 (bug #21: installer ran the Calamares sample script; build 19.6)
+
+- SYMPTOM: Dylan's 19.5 install ran to the passwdmerge position,
+  then failed: "Command /usr/local/bin/slowloris finished with
+  exit code 127 — No such file or directory". The install did
+  not complete; the bug #20 fix never got to run.
+- ROOT CAUSE: SPEC UPDATE 29 added shellprocess@bayouos-passwdmerge
+  to the exec sequence and shipped its config file, but did NOT
+  add the matching entry to settings.conf's instances: list.
+  With no instance registered, Calamares fell back to the
+  module's upstream default config
+  (usr/share/calamares/modules/shellprocess.conf) — Calamares'
+  own documentation sample, whose script: list is live and
+  includes the example command /usr/local/bin/slowloris.
+- FIX: (1) settings.conf: register the bayouos-passwdmerge
+  instance (id/module/config/weight); the comment now reads
+  Twelve instances. (2) The profile now overrides
+  usr/share/calamares/modules/shellprocess.conf with the sample
+  script replaced by a single "/usr/bin/true", so an unbound
+  shellprocess instance can never run the sample again.
+- VERIFY BEFORE BUILD: a checker over the airootfs tree —
+  every shellprocess@ step in the sequence resolves to a
+  registered instance and an existing config, and the default
+  config is safe: PASS (12/12). Shipped-file verification of
+  the rebuilt ISO as usual (instance present in the shipped
+  settings.conf, no slowloris in the shipped default config).
+- Build 19.6 = 19.5 + these two config fixes (airootfs-only
+  change; the payload is untouched).
