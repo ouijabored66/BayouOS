@@ -700,3 +700,17 @@ ISO rebuild + VM install test booting through GRUB is still owed — the
 build rig (payload, M0 disk, ISOs) was on the desktop disk erased by
 this install and must be rebuilt first. The boot mechanism itself is
 proven on bare metal (see the workaround above).
+
+## 2026-11-27 (late evening) — Bedrock boots straight into Arch
+
+Dylan: after installation he had to pick the stratum at Bedrock's boot
+menu every time. The payload's bedrock.conf already carried
+`default = arch:/sbin/init`, but also `timeout = 30`, and Bedrock's
+init script (strata/bedrock/sbin/init lines 300-304) only takes the
+default immediately when the timeout is 0; with 30 it shows the menu
+and waits out the countdown unless a number is typed.
+Fix: bayouos-bedrock-finalize.sh (installer, chrooted in the target)
+now rewrites the [init] timeout to 0 and asserts both the timeout and
+the arch default landed in the target's bedrock.conf. Dylan's desktop
+got the same one-line change by hand the same night. The payload-side
+copies of the finalize script sync when the build rig is rebuilt.

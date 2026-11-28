@@ -29,3 +29,15 @@ echo "Bedrock tree present: arch + debian strata, /sbin/init ok"
 /bedrock/bin/brl --version >/dev/null 2>&1 \
   && echo "brl executes" \
   || echo "brl --version nonzero pre-boot (non-fatal, M0 stage 3 behaviour)"
+
+# Boot straight into the Arch stratum with no menu wait. The payload's
+# bedrock.conf already defaults to arch:/sbin/init, but ships with
+# timeout = 30, so Bedrock's init shows its stratum menu for 30 s at
+# every boot (init script: timeout 0 + a valid default = immediate).
+# Dylan's requirement 2026-11-27: no typing a number after install.
+CONF=/bedrock/etc/bedrock.conf
+[ -f "$CONF" ] || fail "bedrock.conf missing in target"
+sed -i 's/^timeout = .*/timeout = 0/' "$CONF" || fail "bedrock.conf timeout edit failed"
+grep -q '^timeout = 0' "$CONF" || fail "bedrock.conf timeout not 0 after edit"
+grep -q '^default = arch:/sbin/init' "$CONF" || fail "bedrock.conf default init is not arch:/sbin/init"
+echo "Bedrock init: default arch:/sbin/init, timeout 0 (boots straight in)"
