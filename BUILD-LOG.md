@@ -760,3 +760,45 @@ Two Dylan catches from the first bare-metal install:
 Both take effect on installs once the payload is re-woven with
 the grok-bot package built in (build rig rebuild). Committed via
 the GitHub connector from Lumen's VM.
+
+## SPEC UPDATE 23 — 2026-11-27 (build 19.1 patch: the missing apps)
+
+The first bare-metal install (build 19, ouijabored66's desktop)
+surfaced four more spec'd items that had never actually landed,
+the same failure class as Grok Bot: Waydroid's package and seeded
+images were in the payload but nothing ever ran `waydroid init`
+or enabled waydroid-container; Cider, LibreOffice, and PokeMMO
+were absent entirely. Fixes, all verified present in the patched
+image's trees before re-squashing:
+
+- Waydroid finisher: `distro/bedrock/waydroid-firstboot/` — a
+  first-boot oneshot that runs the init against the seeded images
+  and enables the container, then disables itself. The same steps
+  were run by hand on ouijabored66's installed desktop, which
+  brought its Waydroid up (initialized, container enabled).
+- LibreOffice Still (full suite) added to
+  `distro/archlive/packages.x86_64`; installed on the desktop and
+  into the patched payload as a registered package.
+- PokeMMO: official portable client placed at /opt/pokemmo with a
+  desktop entry, desktop + patched image (user-writable tree; the
+  client self-updates).
+- Free Radio: ouijabored66 directed the radio ship as the
+  standalone app from its .deb, completely separate from Cider
+  (spec section 8 corrected accordingly). New local package
+  `distro/aur/free-radio` (0.3.3, from the project's v0.3.4
+  release); installed on the desktop and into the patched image
+  with its GTK/GStreamer dependencies, which also joined
+  `packages.x86_64`.
+- Cider: ouijabored66's purchased .deb (v4.0.17) landed the same
+  night; installed on his desktop and into the patched image,
+  alone — no plugins bundled. Local package `distro/aur/cider`
+  (owner-supplied source file; the .deb itself is never
+  committed).
+
+The 19.1 image was produced by patching the build-19 ISO (profile
+delta d8c2309..f309858 synced into the live tree; payload additions
+placed into the extracted woven tree; both squashfs images rebuilt
+as root; ISO rebuilt with xorriso replaying the original boot
+structures) and published as split parts on a GitHub Release. A
+clean build 20 from the rebuilt rig must reproduce all of it from
+the repo alone.

@@ -1,0 +1,12 @@
+[Unit]
+Description=BayouOS: finish Waydroid installation (first boot)
+After=network.target local-fs.target
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/bayouos-waydroid-firstboot.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

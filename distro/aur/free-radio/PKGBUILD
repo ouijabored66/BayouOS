@@ -1,0 +1,35 @@
+# BayouOS local package: Free Radio, ouijabored66's own standalone
+# internet-radio app (the Cider-4-Radio-Plugin project's separate
+# GTK app — NOT a Cider plugin install).
+#
+# Source is the official .deb from the project's GitHub releases.
+# To bump the version: take the new .deb from the latest release,
+# update pkgver, the release tag in the URL and sha256sums together.
+#
+# History: spec section 8 originally named Cider with the Free
+# Radio plugin inside it. On 2026-11-27 ouijabored66 directed that
+# the radio app ship completely separate, from its .deb; Cider
+# itself ships alone (from his purchased copy). Builds 13-19 had
+# neither app.
+pkgname=free-radio
+pkgver=0.3.3
+pkgrel=1
+pkgdesc='Free Radio — standalone internet radio app (ouijabored66)'
+arch=(any)
+url='https://github.com/ouijabored66/Cider-4-Radio-Plugin'
+license=(custom)
+depends=(python python-gobject gtk4 libadwaita gst-python
+         gst-plugins-base gst-plugins-good gst-plugins-bad
+         gst-plugins-ugly)
+source=("free-radio_${pkgver}_all.deb::https://github.com/ouijabored66/Cider-4-Radio-Plugin/releases/download/v0.3.4/free-radio_${pkgver}_all.deb")
+sha256sums=('69e01990079235b23ad5e7c4d2f543589f838aa5227e321e72c37c5d8e109172')
+noextract=("free-radio_${pkgver}_all.deb")
+
+package() {
+  cd "$srcdir"
+  ar x "free-radio_${pkgver}_all.deb"
+  tar -xf data.tar.gz -C "$pkgdir"
+  # The .deb's postinst only refreshes the icon cache; pacman's own
+  # hooks do that, so nothing else is needed here.
+  rm -rf "$pkgdir/usr/share/doc"
+}

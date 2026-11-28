@@ -28,6 +28,12 @@ gamescope
 goverlay
 gparted
 grub
+gst-plugins-bad
+gst-plugins-base
+gst-plugins-good
+gst-plugins-ugly
+gst-python
+gtk4
 gutenprint
 gwenview
 intel-media-driver
@@ -39,10 +45,12 @@ kdeconnect
 kolourpaint
 konsole
 lame
+libadwaita
 lib32-gamemode
 lib32-mangohud
 lib32-vulkan-intel
 lib32-vulkan-radeon
+libreoffice-still
 linux
 linux-firmware
 linux-headers
@@ -67,6 +75,7 @@ plasma-desktop
 plasma-nm
 plasma-pa
 power-profiles-daemon
+python-gobject
 qt6-multimedia-ffmpeg
 sbctl
 scx-scheds

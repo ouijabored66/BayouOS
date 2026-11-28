@@ -295,12 +295,26 @@ Claw-profile feature only (§7.2, plasma-keyboard).
   release binary (pinned version + checksum; v1.24.0, sha256
   dbfd9d7216f077c84c171b688c4173c37c23ca76bf7fd185d1a9ae8a53dab59f
   at M2), as a single static binary in /usr/local/bin.
-- **Free Radio (ouijabored66's own, 2026-11-26):** the Cider desktop music
-  app — **Cider is the default music app/service on both profiles**
-  (ouijabored66, 2026-11-26) — plus ouijabored66's **Free Radio plugin**
-  (github.com/ouijabored66/Cider-4-Radio-Plugin — free internet
-  radio over TuneIn + Radio Browser, pinned release at image time),
-  preinstalled with the plugin in place.
+- **Music — Cider (ouijabored66, 2026-11-26; corrected 2026-11-27):**
+  **Cider is the default music app/service on both profiles**,
+  installed at image time from ouijabored66's own purchased copy
+  (paid app; never redistributed) and shipped **alone — no plugins
+  bundled into it**.
+- **Free Radio (ouijabored66's own, 2026-11-27):** his standalone
+  internet-radio app (github.com/ouijabored66/Cider-4-Radio-Plugin),
+  shipped **completely separate from Cider** as its own app, from
+  the project's official .deb (local package `distro/aur/free-radio`,
+  pinned at image time) — ouijabored66's explicit direction after
+  the first bare-metal install found the radio missing.
+- **Office suite (ouijabored66, 2026-11-27):** **LibreOffice Still**
+  (the stable branch, full suite — Writer, Calc, Impress, Draw,
+  Base, Math), preinstalled on both profiles; official repo package
+  `libreoffice-still` in `archlive/packages.x86_64`.
+- **PokeMMO (ouijabored66, 2026-11-27):** the official portable
+  PokeMMO client (pokemmo.com), placed at /opt/pokemmo at image
+  time with a desktop entry; the directory ships user-writable
+  because the client self-updates and writes its config there.
+  ROMs are ouijabored66's own and are not part of the image.
 
 **Grok Bot (ouijabored66, 2026-11-26):** the official Grok Bot desktop app,
 installed at image time from the official Linux installer

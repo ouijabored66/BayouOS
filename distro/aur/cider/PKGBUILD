@@ -1,0 +1,39 @@
+# BayouOS local package: Cider, the default music app
+# (ouijabored66, 2026-11-26), shipped ALONE — no plugins bundled
+# into it (ouijabored66, 2026-11-27).
+#
+# Cider is a paid app. The source .deb comes from ouijabored66's
+# own purchased copy (itch.io / Taproom library) and is NEVER
+# committed or redistributed: place the downloaded file next to
+# this PKGBUILD before building. Version 4.0.17's file:
+# cider-v4.0.17-linux-x64.deb,
+# sha256 09a9e94b4cb27563a418aa7ff12215489ec46af154b3dc41c548262fd0145c95.
+# To bump: download the new .deb from the library, update pkgver
+# and sha256sums together.
+#
+# History: spec'd 2026-11-26 but, like Grok Bot, never packaged —
+# builds 13-19 shipped without it. The owner's copy landed
+# 2026-11-27 and the app was installed on his desktop and into
+# the build-19.1 patched image the same night.
+pkgname=cider
+pkgver=4.0.17
+pkgrel=1
+pkgdesc='Cider — Apple Music client (paid; owner-supplied .deb)'
+arch=(x86_64)
+url='https://cider.sh'
+license=(custom)
+depends=(gtk3 libnotify nss at-spi2-core libdrm libgbm xdg-utils)
+source=("cider-v${pkgver}-linux-x64.deb")
+sha256sums=('09a9e94b4cb27563a418aa7ff12215489ec46af154b3dc41c548262fd0145c95')
+noextract=("cider-v${pkgver}-linux-x64.deb")
+
+package() {
+  cd "$srcdir"
+  ar x "cider-v${pkgver}-linux-x64.deb"
+  tar -xf data.tar.zst -C "$pkgdir"
+  # No maintainer scripts in the .deb. As with grok-bot, keep the
+  # Electron sandbox a plain 755 (Arch allows unprivileged user
+  # namespaces).
+  chmod 755 "$pkgdir/usr/lib/cider/chrome-sandbox"
+  rm -rf "$pkgdir/usr/share/doc"
+}
