@@ -734,3 +734,29 @@ Takes effect on installs once the payload is re-woven with the
 rebuilt theme package (build rig rebuild). Spec section 8 records
 the login theme as part of the default look. Committed via the
 GitHub connector from Lumen's VM (the desktop clone was offline).
+
+## 2026-11-27 (evening) — Grok Bot actually packaged; KWallet + lock popups off
+
+Two Dylan catches from the first bare-metal install:
+
+1. **Grok Bot was never preinstalled.** It entered spec section 8
+   on 2026-11-26 but no package or weave step ever implemented it,
+   so builds 13-19 shipped without it. Fix: new local package
+   distro/aur/grok-bot — the official Linux .deb (Grok Bot 1.3.0,
+   stable channel build bfb37296, sha256 87b046b6...) repackaged
+   for Arch (app under /opt/Grok Bot, /usr/bin/grok-bot symlink,
+   chrome-sandbox 755; the .deb's AppArmor profile is Debian-only
+   and dropped). bayouos-bedrock-finalize.sh now ASSERTS the
+   desktop entry and binary are in the target, so a future build
+   cannot silently ship without it again.
+2. **No KDE Wallet, no locking popups.** New installer step
+   shellprocess@bayouos-nowallet writes system-wide xdg config
+   into both etc layers: kwalletrc [Wallet] Enabled=false (the
+   wallet subsystem never starts and never prompts; the package
+   itself stays because Plasma's kio links its library) and
+   kscreenlockerrc Autolock=false / LockOnResume=false (screen
+   may blank, it never locks or asks for a password on wake).
+
+Both take effect on installs once the payload is re-woven with
+the grok-bot package built in (build rig rebuild). Committed via
+the GitHub connector from Lumen's VM.

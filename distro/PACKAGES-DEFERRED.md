@@ -14,7 +14,7 @@ install repo packages:
 - Bottles and Greenlight (Flatpak)
 - Bazaar (system Flatpak) and the Flathub remote
 - Cider and the Free Radio plugin
-- Grok Bot (official Linux installer)
+- Grok Bot (official Linux .deb, repackaged as the local package `distro/aur/grok-bot` since 2026-11-27; the installer asserts its presence — it was missing from builds 13–19 because it had never been packaged)
 - NoMachine (official package)
 - yt-dlp from the pinned GitHub release, if it is not already pulled in as `yt-dlp` from extra
 - ChromeOS-dark look-and-feel, Tela-dark icons, Vimix cursors (pinned theme build)

@@ -41,3 +41,14 @@ sed -i 's/^timeout = .*/timeout = 0/' "$CONF" || fail "bedrock.conf timeout edit
 grep -q '^timeout = 0' "$CONF" || fail "bedrock.conf timeout not 0 after edit"
 grep -q '^default = arch:/sbin/init' "$CONF" || fail "bedrock.conf default init is not arch:/sbin/init"
 echo "Bedrock init: default arch:/sbin/init, timeout 0 (boots straight in)"
+
+# Spec section 8 requires the Grok Bot desktop app on both profiles.
+# It was spec'd in 2026-11-26 but never packaged, so builds 13-19
+# silently shipped without it (ouijabored66 noticed on the first
+# bare-metal install, 2026-11-27). It is now a local package
+# (distro/aur/grok-bot). Assert it landed so it cannot slip again.
+[ -f /usr/share/applications/grok-bot.desktop ] \
+  || fail "Grok Bot missing in target (spec section 8; distro/aur/grok-bot not in payload)"
+[ -x "/opt/Grok Bot/grok-bot" ] \
+  || fail "Grok Bot binary missing in target"
+echo "Grok Bot present: /opt/Grok Bot/grok-bot + desktop entry"
