@@ -992,3 +992,46 @@ the repo alone.
   settings.conf, no slowloris in the shipped default config).
 - Build 19.6 = 19.5 + these two config fixes (airootfs-only
   change; the payload is untouched).
+
+## SPEC UPDATE 31 — 2026-11-28 (app set: Internet Radio Turner 0.3.5 in, Cider out, abcde + yt-dlp added; build 19.7)
+
+- DIRECTION (ouijabored66, after the 19.6 public release): swap the
+  bundled radio app to the renamed Internet Radio Turner 0.3.5,
+  remove Cider from the image, and include the CD ripping tools and
+  yt-dlp — he had noticed abcde and yt-dlp were not there.
+- FINDING: the 19.x payload (unchanged since 19.4) had K3b,
+  cdparanoia, flac, lame, vorbis-tools and ffmpeg, but abcde and
+  yt-dlp — both in spec §8 — had never landed in any build. abcde
+  is AUR-only in Arch now (not in the repos the weave installs
+  from); yt-dlp was a hand-place step with no shipped check.
+- RADIO: the arch stratum's radio app files were replaced with the
+  contents of internet-radio-turner_0.3.5_all.deb (desktop entry
+  Name=Internet Radio Turner, app version 0.3.5 verified in the
+  shipped payload).
+- CIDER REMOVED: usr/bin/cider, usr/lib/cider, usr/share/doc/cider,
+  the lintian override, and the two Tela theme icons for it were
+  deleted from the payload. Verified: zero paths matching "cider"
+  in the full listing of the shipped payload squashfs. (First-pass
+  verification used targeted unsquashfs -l exit codes and reported
+  a false "cider shipped" on leftover doc/icon files; absence
+  checks now use full-listing greps.)
+- YT-DLP: official binary, release 2026.11.23, sha256
+  e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256,
+  verified against the release SHA2-256SUMS before install and
+  hash-verified again inside the shipped payload.
+- ABCDE: 2.9.3 (latest official tarball, abcde.einval.com)
+  file-installed (usr/bin/abcde, cddb-tool, /etc/abcde.conf, man
+  pages). The shipped config defaults CDDBMETHOD=cddb with the
+  gnudb URL — freedb is defunct and the image has no MusicBrainz
+  Perl modules (no libdiscid). TODO for the rig rebuild: package
+  abcde properly instead of the file install.
+- VERIFY: shipped-file verification on the rebuilt ISO passed —
+  internal airootfs sha512 OK; 19.6 installer fixes intact
+  (passwdmerge instance registered, no slowloris, no internet
+  check); bedrock timeout = 0; ChromeOS theme present; radio
+  0.3.5 in; Cider out; yt-dlp hash match; abcde 2.9.3 + config in.
+- Build 19.7 = 19.6 + payload app-set changes only (installer and
+  airootfs otherwise untouched). ISO 11,727,011,840 bytes, sha256
+  be398fb58b97b83e6c698294b4fede9715bc40da37620e3ed79d68522e801539.
+  Release v19.7 supersedes v19.6 on GitHub; the ISO is hosted as
+  one file at archive.org/details/bayouos-19.7.
