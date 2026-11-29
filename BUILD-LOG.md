@@ -1047,3 +1047,12 @@ the repo alone.
   falling back to the /dev/sr0 mount) and opens that folder, ready
   for the "Rip DVD to library" service menu. Spec 8.4 added.
 - Proven live on the desktop install the same evening.
+
+## 2026-11-29 ~05:00 UTC - Classic desktop icons are standing defaults
+
+- At ouijabored66's direction (2026-11-28 evening): every build
+  from 19.8 on ships the classic Desktop icon set in the skeleton:
+  My Computer (Dolphin at /), Networking (remote:/), Internet
+  (Chromium), Trash Bin (trash:/), alongside the DVD launcher
+  (spec 8.4). Spec 8.5 added. Placed live on the desktop install
+  the same evening.
