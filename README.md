@@ -1,1 +1,12 @@
-IyBCYXlvdU9TCkEgY3VzdG9tIEFyY2gtYmFzZWQgTGludXggZGlzdHJvIG9uIEJlZHJvY2sgTGludXggd2l0aCBhIG5hdGl2ZSBEZWJpYW4gc3RyYXR1bSwgS0RFIFBsYXNtYSwgYW5kIG9uZSBpbWFnZSBmb3IgZGVza3RvcCBhbmQgaGFuZGhlbGQgZ2FtaW5nLgoKIyMgRG93bmxvYWQKCioqQmF5b3VPUyAxOS42IElTTyAob25lIGZpbGUpOiBodHRwczovL2FyY2hpdmUub3JnL2Rvd25sb2FkL2JheW91b3MtMTkuNi9iYXlvdW9zLTE5LjYuaXNvKioKCkRldGFpbHM6IGh0dHBzOi8vYXJjaGl2ZS5vcmcvZGV0YWlscy9iYXlvdW9zLTE5LjYKU2l6ZTogMTEsODg2LDEzMywyNDggYnl0ZXMKU0hBMjU2OiBgZTk1MzBkNDBjYmYyZjdkNTJmNjBkMGRjZDliYzYwMWYxNzE1ODhjYTcwMGE1M2Q4MTc5NWVmYWJmNGRjMjVhNmAKCldyaXRlIGl0IHRvIGEgVVNCIHN0aWNrLCBib290IGl0LCBhbmQgcnVuIHRoZSBpbnN0YWxsZXIuIFNlZSB0aGUgW3YxOS42IHJlbGVhc2VdKGh0dHBzOi8vZ2l0aHViLmNvbS9vdWlqYWJvcmVkNjYvYmF5b3Vvcy9yZWxlYXNlcy90YWcvdjE5LjYpIGZvciBub3RlcyBhbmQgbGljZW5zZSB0ZXJtcy4K
+# BayouOS
+A custom Arch-based Linux distro on Bedrock Linux with a native Debian stratum, KDE Plasma, and one image for desktop and handheld gaming.
+
+## Download
+
+**BayouOS 19.6 ISO (one file): https://archive.org/download/bayouos-19.6/bayouos-19.6.iso**
+
+Details: https://archive.org/details/bayouos-19.6
+Size: 11,886,133,248 bytes
+SHA256: `e9530d40cbf2f7d52f60d0dcd9bc601f171588ca700a53d81795efabf4dc25a6`
+
+Write it to a USB stick, boot it, and run the installer. See the [v19.6 release](https://github.com/ouijabored66/bayouos/releases/tag/v19.6) for notes and license terms.
