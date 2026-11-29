@@ -479,6 +479,18 @@ also a default from 19.8; full 19.8 notes in SPEC UPDATE 32). With
 no disc inserted it posts a notification instead. Standing default
 at ouijabored66's direction (2026-11-28).
 
+### 8.5 Desktop icons (all builds, from 19.8)
+
+Every install's Desktop (skeleton `etc/skel/Desktop/`) carries the
+classic icon set, alongside the DVD launcher (8.4):
+
+- **My Computer** - opens Dolphin at `/` (all drives via Places).
+- **Networking** - link to `remote:/` (the KDE network location).
+- **Internet** - the default browser (Chromium).
+- **Trash Bin** - link to `trash:/`.
+
+Standing defaults at ouijabored66's direction (2026-11-28).
+
 ## 9. Build pipeline
 
 Build host: pikadesktop — verified 2026-11-26: 391 GB free, 16 cores,
