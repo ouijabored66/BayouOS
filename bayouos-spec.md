@@ -465,6 +465,20 @@ writable Flatpak area, never the root:
 **Live/installer image adds:** calamares + our config,
 arch-install-scripts, the Bedrock stage scripts (§9).
 
+### 8.4 Desktop default: the DVD launcher (all builds, from 19.8)
+
+Every install gets a **"DVD" launcher on the Desktop** (skeleton:
+`etc/skel/Desktop/DVD.desktop` + `etc/skel/bin/bayouos-open-dvd`).
+It is NOT a fixed link: at click time the script resolves whatever
+disc is currently in the drive - the first mount under
+`/bedrock/strata/debian/run/media/<user>/` that contains a
+`VIDEO_TS` folder (fallback: the mount sourced from `/dev/sr0`,
+then any first mount) - and opens that folder in Dolphin, ready
+for the Dolphin "Rip DVD to library" service menu (HandBrake-based,
+also a default from 19.8; full 19.8 notes in SPEC UPDATE 32). With
+no disc inserted it posts a notification instead. Standing default
+at ouijabored66's direction (2026-11-28).
+
 ## 9. Build pipeline
 
 Build host: pikadesktop — verified 2026-11-26: 391 GB free, 16 cores,
