@@ -1035,3 +1035,15 @@ the repo alone.
   be398fb58b97b83e6c698294b4fede9715bc40da37620e3ed79d68522e801539.
   Release v19.7 supersedes v19.6 on GitHub; the ISO is hosted as
   one file at archive.org/details/bayouos-19.7.
+
+## 2026-11-29 ~04:55 UTC - Desktop DVD launcher is a standing default
+
+- At ouijabored66's direction (2026-11-28 evening): the Desktop
+  "DVD" launcher is a default in every build from 19.8 on, not a
+  one-off. It ships in the skeleton (etc/skel/Desktop/DVD.desktop +
+  etc/skel/bin/bayouos-open-dvd): at click time it resolves whatever
+  disc is in the drive (first mount under
+  /bedrock/strata/debian/run/media/<user> containing VIDEO_TS,
+  falling back to the /dev/sr0 mount) and opens that folder, ready
+  for the "Rip DVD to library" service menu. Spec 8.4 added.
+- Proven live on the desktop install the same evening.
