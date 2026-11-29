@@ -284,28 +284,39 @@ Claw-profile feature only (§7.2, plasma-keyboard).
 - **CD ripping, GUI and terminal:** K3b (GUI) and abcde (terminal),
   with cdparanoia, flac, lame, and vorbis-tools — for ripping discs
   ouijabored66 physically owns into his private library (his settled media
-  rule, §13).
+  rule, §13). **Build note (SPEC UPDATE 31):** abcde was missing from
+  every 19.x build through 19.6 (it is AUR-only in Arch now); 19.7
+  file-installs abcde 2.9.3 (the latest official tarball) with
+  CDDBMETHOD=cddb via gnudb, because the image has no MusicBrainz Perl
+  modules. The full rig rebuild should package abcde properly.
 - **YouTube downloader (terminal):** `yt-dlp`, installed at image
   time from the official GitHub release binary (pinned version +
   checksum, self-updating), plus ffmpeg. For downloading ouijabored66's
-  own videos.
+  own videos. **Pinned in build 19.7 (SPEC UPDATE 31): yt-dlp
+  2026.11.23, sha256
+  e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256.
+  It was missing from every 19.x build through 19.6 despite this
+  section; the hand-place step now carries a shipped-file hash check.
 - **iOS development (terminal; ouijabored66's addition 2026-11-27):**
   `xtool` — the cross-platform Xcode replacement he builds Lumen
   Voice with — installed at image time from the official GitHub
   release binary (pinned version + checksum; v1.24.0, sha256
   dbfd9d7216f077c84c171b688c4173c37c23ca76bf7fd185d1a9ae8a53dab59f
   at M2), as a single static binary in /usr/local/bin.
-- **Music — Cider (ouijabored66, 2026-11-26; corrected 2026-11-27):**
-  **Cider is the default music app/service on both profiles**,
-  installed at image time from ouijabored66's own purchased copy
-  (paid app; never redistributed) and shipped **alone — no plugins
-  bundled into it**.
-- **Free Radio (ouijabored66's own, 2026-11-27):** his standalone
-  internet-radio app (github.com/ouijabored66/Cider-4-Radio-Plugin),
-  shipped **completely separate from Cider** as its own app, from
-  the project's official .deb (local package `distro/aur/free-radio`,
-  pinned at image time) — ouijabored66's explicit direction after
-  the first bare-metal install found the radio missing.
+- **Music — Cider: REMOVED (ouijabored66, 2026-11-28, SPEC UPDATE 31):**
+  Cider is **not in the image** from build 19.7 on. ouijabored66
+  directed its removal after the 19.6 public release; the app, its
+  library tree, and its icon/doc leftovers are all out (verified zero
+  cider paths in the shipped 19.7 payload). Builds through 19.6
+  shipped it as the default music app from his purchased copy. The
+  Internet Radio Turner app below is the bundled radio app now.
+- **Internet Radio Turner (ouijabored66's own; renamed 2026-11-28):**
+  his standalone internet-radio app
+  (github.com/ouijabored66/Cider-4-Radio-Plugin), shipped as its own
+  app, from the project's official .deb (local package
+  `distro/aur/free-radio`, pinned at image time) — **0.3.5 in build
+  19.7**. It was "Free Radio" through build 19.6; the app was renamed
+  for the App Store and everywhere else.
 - **Office suite (ouijabored66, 2026-11-27):** **LibreOffice Still**
   (the stable branch, full suite — Writer, Calc, Impress, Draw,
   Base, Math), preinstalled on both profiles; official repo package
