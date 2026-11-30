@@ -1056,3 +1056,84 @@ the repo alone.
   (Chromium), Trash Bin (trash:/), alongside the DVD launcher
   (spec 8.4). Spec 8.5 added. Placed live on the desktop install
   the same evening.
+
+## 2026-11-30 ~00:25 UTC - Build 19.8 ships (SPEC UPDATE 32)
+
+Build 19.8 is the gap-audit build. On 2026-11-28 ouijabored66
+found Bitwarden missing from his menus; a full audit of the spec
+against the shipped 19.7 payload listing (481,019 files) found
+more: no Flatpaks had ever shipped (no /var/lib/flatpak tree at
+all), and cdrdao + dvd+rw-tools were missing from both the ISO
+and the desktop install. 19.8 closes the audit and adds the rest
+of ouijabored66's 2026-11-28/29 directions. Method: patch-in-place
+on the Claw (payload tree from 19.7, re-squashed as root with
+-noappend, xorriso replay), same as 19.7.
+
+- **Result:** bayouos-19.8.iso, 15,604,318,208 bytes, sha256
+  3924420d7ff1ffae3e50f6b68f591bdd9e9d0b45bc13bd935d07140b0d2e07b4.
+  claw-rebuild9 verification: zero FAIL lines; every 19.7 check
+  plus all 19.8 checks pass against the shipped payload itself.
+  USB stick written from the Claw and cmp-verified byte-for-byte
+  (USB-CMP-OK). Internet Archive upload (bayouos-19.8) running
+  from the Claw; GitHub release + README link follow it.
+- **Packages added (Arch, pacman-registered in the tree):**
+  bitwarden 2026.3.1-2 + bitwarden-cli 2026.2.0-1 (closure incl.
+  electron39, argon2, nodejs-lts-jod, semver arch=any — the
+  resolver must try x86_64 then any across core/extra/multilib),
+  discord 1:1.0.171-2, jellyfin-server + jellyfin-web 12.4-1
+  (service enabled), cdrdao 1.2.6-3, dvd+rw-tools 7.1-13,
+  handbrake-cli 1.11.2-1 + libdvdcss 1.6.0-1, bluez-utils.
+- **Flatpaks baked at build time** into the system tree:
+  io.github.kolunmi.Bazaar, com.usebottles.bottles,
+  io.github.unknownskl.greenlight (Flathub).
+- **Battle.net — final proven recipe (Wine only, no Lutris; the
+  build hard-fails if a lutris path is staged):** prefix created
+  and installer run with the tree's own Arch Wine 11.22;
+  ShowCrashDialog=0 written right after wineboot; the two
+  interactive installer screens (language Continue at (826,598),
+  install-location Continue at (1167,541) on 1920x1080) were
+  clicked through with xdotool — an unattended staging must
+  click them or pre-seed the language, or it stalls forever.
+  GE-Proton 9-27 ships as the runtime runner (GE-LAUNCH-OK);
+  GE wineboot does not work here (wine-ge 8-26 hangs in
+  Wow64Install; GE-Proton 9-27 fails kernel32 c0000135), so GE
+  never builds the prefix. Launch test is part of done:
+  LAUNCH-TEST-OK + GE-LAUNCH-OK in claw-battlenet.log.
+- **Waydroid:** pacman entry registered (was file-installed);
+  seed swapped from VANILLA to GAPPS (lineage-20.0-20260927,
+  system.img 2,582,528,000 bytes). GMS is in
+  /system/product/priv-app in this image, and the check must call
+  /usr/sbin/debugfs by full path — the first GAPPS run aborted on
+  exactly those two checker bugs while the image itself was fine.
+  The desktop install's seed was swapped to the same GAPPS image.
+- **Also in the image:** GeForce NOW launcher; Muse Chromium
+  web-app launcher + icon; ai-desktop 0.5.0 skeleton venv (paths
+  assume the username — rig rebuild should do first-boot venv
+  creation); bluetooth.service enabled; KWallet Enabled=false in
+  all layers (skeleton etc/xdg, stratum etc/xdg, etc/skel/.config)
+  plus the installer nowallet step; firewalld default zone opens
+  8096/tcp; Jellyfin Dolphin service menu; DVD rip service menu
+  (HandBrakeCLI 1.11.2 has no --main-title — the script scans and
+  picks the longest title); the §8.4 dynamic DVD desktop launcher
+  and §8.5 classic desktop icons in the skeleton.
+- **Build-chain lessons (do not relearn these):**
+  - The step scripts gate on each other's log markers (cdfix
+    waits for BATTLENET-DONE, jellyfin for CDFIX-DONE, nowallet
+    for JELLYFIN-DONE, jellyfinmenu for NOWALLET-DONE, gapps /
+    fwjellyfin / museapp / dvdrip for JELLYFINMENU-DONE, pinrip
+    for DVDRIP-DONE, deskicons for PINRIP-DONE). The gates were
+    audited against the markers each step actually writes before
+    the final run; the earlier cascade failures were stale
+    gate corpses, not step failures.
+  - The Claw's systemd user manager cannot start new transient
+    units (app.slice cgroup breakage under the Tailscale SSH
+    session). Long build steps run as detached setsid/nohup
+    scripts. Do not restart user@1000 (the graphical session).
+  - Host-side existence checks on tree files with absolute
+    symlinks false-fail (the discord "FAIL" was the checker, not
+    the package). Verify inside the target root.
+  - Jellyfin 12 API: adding a library path is POST
+    /Library/VirtualFolders/Paths with a body that includes the
+    library Name (MediaPathDto); POST /Library/Refresh is the
+    scan trigger that works (per-item refresh does not scan new
+    paths). Auth: Authorization: MediaBrowser Token="<key>".
