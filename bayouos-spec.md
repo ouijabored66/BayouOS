@@ -289,6 +289,10 @@ Claw-profile feature only (§7.2, plasma-keyboard).
   file-installs abcde 2.9.3 (the latest official tarball) with
   CDDBMETHOD=cddb via gnudb, because the image has no MusicBrainz Perl
   modules. The full rig rebuild should package abcde properly.
+  **Build note (SPEC UPDATE 32):** cdrdao and dvd+rw-tools
+  (growisofs) were likewise missing from both the desktop install
+  and every ISO through 19.7; build 19.8 ships cdrdao 1.2.6-3 and
+  dvd+rw-tools 7.1-13.
 - **YouTube downloader (terminal):** `yt-dlp`, installed at image
   time from the official GitHub release binary (pinned version +
   checksum, self-updating), plus ffmpeg. For downloading ouijabored66's
@@ -344,6 +348,10 @@ both profiles (ouijabored66, 2026-11-26).
 
 **Password manager:** Bitwarden, preinstalled as the **default
 password manager** on both profiles (ouijabored66, 2026-11-26).
+**Build note (SPEC UPDATE 32):** build 19.8 ships Bitwarden
+2026.3.1-2 (desktop app, /usr/bin/bitwarden-desktop) **and the
+Bitwarden CLI 2026.2.0-1 (/usr/bin/bw)**. Both were missing from
+every earlier 19.x build despite this section.
 
 **Remote desktop:** NoMachine, preinstalled on both profiles
 (ouijabored66, 2026-11-26) — the free edition, installed from NoMachine's
@@ -381,9 +389,23 @@ plugins, vulkan-intel, intel-media-driver, thermald, mangohud.
 
 - **Preinstalled:** the `waydroid` package (AUR → built and pinned at
   image time, same treatment as HHD/ArkDep) plus its container
-  service; the Android (LineageOS, vanilla — no Google apps) system
-  image is **pre-seeded into the deployment** at build time, so first
-  launch doesn't wait on a ~1.5 GB download. Waydroid's mutable data
+  service; the Android (LineageOS **with Google apps — GAPPS
+  flavor**) system image is **pre-seeded into the deployment** at
+  build time, so first
+  launch doesn't wait on a ~1.5 GB download. **Build note
+  (SPEC UPDATE 32):** ouijabored66 directed GAPPS over vanilla on
+  2026-11-28; build 19.8 seeds the official GAPPS system image
+  (lineage-20.0-20260927-GAPPS-waydroid_x86_64, system.img
+  2,582,528,000 bytes, zip sha256
+  1d79df0b17ab8f79d66fd3b5f94500cc02f1abe149cf8caa391380092ede6e2a).
+  In this image GMS lives in /system/product/priv-app (NOT
+  /system/priv-app) — verification must look there, calling
+  debugfs by its full path (/usr/sbin/debugfs; bare `debugfs` is
+  not on the build host's PATH). The waydroid package must be
+  pacman-registered in the image, not file-installed: earlier
+  builds shipped waydroid, argon2, and chromaprint as bare files
+  with no pacman DB entries (the "weave disease"); the build must
+  register every package it places. Waydroid's mutable data
   lives in `/var/lib/waydroid` and `~/.local/share/waydroid` — both
   writable areas, so Android apps and their data survive deployment
   switches while the Waydroid binaries stay immutable with the OS.
@@ -422,13 +444,27 @@ Any future addition to this list must pass the same test.
   is NVIDIA's official Linux route). GeForce NOW has a free tier;
   its paid tiers are a subscription — included at ouijabored66's explicit
   direction, same footing as Grok Bot (§8).
-- **Battle.net (ouijabored66, 2026-11-26):** no native Linux client exists,
-  so Battle.net ships as a ready installer through Lutris (Bottles'
-  Battle.net installer is the alternate path), running under
-  Wine/Proton. The Lutris installer entry is pre-staged so it's a
-  one-click install on first use. Free and consistent with the
-  no-subscription rule above — a Battle.net account is free; games
-  are bought individually.
+- **Battle.net (ouijabored66, 2026-11-26; method corrected
+  2026-11-28, SPEC UPDATE 32):** no native Linux client exists.
+  Battle.net ships **pre-installed through plain Wine only — never
+  Lutris** (ouijabored66's standing rule; both build scripts
+  hard-fail if a Lutris path is staged for it; Lutris the app still
+  ships as a general gaming tool above). **Proven recipe
+  (build 19.8):** create the prefix and run the official installer
+  with the image's own Arch Wine 11.22, disabling the Wine crash
+  dialog first (HKCU\Software\Wine\WineDbg ShowCrashDialog=0, set
+  immediately after wineboot); the installer's two interactive
+  screens (language, then install location — Continue buttons at
+  (826,598) and (1167,541) on a 1920x1080 display) must be clicked
+  through or pre-seeded, or the install stalls silently; the
+  shipped launcher then runs the client under GE-Proton 9-27. GE
+  builds cannot create the prefix (wine-ge 8-26 wineboot hangs;
+  GE-Proton 9-27 wineboot fails, kernel32 c0000135), but GE-Proton
+  9-27 runs the finished Arch-Wine-built prefix — verified in
+  19.8 (LAUNCH-TEST-OK + GE-LAUNCH-OK). A launch test is required
+  before the build may call Battle.net done. Free and consistent
+  with the no-subscription rule above — a Battle.net account is
+  free; games are bought individually.
 - **Compatibility:** wine + winetricks, ProtonUp-Qt (AUR, pinned) and
   ProtonPlus (AUR, pinned — also already in ouijabored66's PikaOS stack) for
   fetching/managing Proton-GE and Wine builds, vkBasalt + lib32.
@@ -457,7 +493,15 @@ writable Flatpak area, never the root:
 - **Preinstall mechanism:** a flatpak preinstall list (Bazaar + the
   flatpak runtimes it needs) applied at install/first boot; system
   Flatpaks live in `/var/lib/flatpak` on @var, so the store set itself
-  persists across deployment switches.
+  persists across deployment switches. **Build note
+  (SPEC UPDATE 32):** no Flatpaks actually shipped in any 19.x
+  build through 19.7 (the payload had no /var/lib/flatpak tree at
+  all). Build 19.8 bakes the three Flatpaks into the image at
+  build time — Bazaar (io.github.kolunmi.Bazaar), Bottles
+  (com.usebottles.bottles), Greenlight
+  (io.github.unknownskl.greenlight) — installed into the image's
+  system Flatpak tree. The rig rebuild may move this to a
+  first-boot preinstall list, but must verify the shipped tree.
 - GNOME Software and Cosmic Store were considered and skipped: they
   duplicate Discover/Bazaar on a Plasma system. If a store can't work
   within the immutable model, it doesn't ship.
@@ -490,6 +534,54 @@ classic icon set, alongside the DVD launcher (8.4):
 - **Trash Bin** - link to `trash:/`.
 
 Standing defaults at ouijabored66's direction (2026-11-28).
+
+### 8.6 Build 19.8 additions (SPEC UPDATE 32, 2026-11-29)
+
+Build 19.8 closed the gap audit of 2026-11-28 (items the spec
+listed that had never actually shipped). All of these are in the
+shipped 19.8 payload, verified against the ISO itself:
+
+- **Discord** 1:1.0.171-2 preinstalled (proprietary freeware; same
+  exception class as Grok Bot and Battle.net).
+- **Jellyfin** server + web 12.4-1 preinstalled, jellyfin.service
+  enabled, and **the firewalld default zone opens 8096/tcp in the
+  image** — standing rule: any shipped network service gets its
+  port opened in the image, or it is unreachable on first boot
+  (the desktop install proved this the hard way). A Dolphin
+  service menu ("Add to Jellyfin library") ships too; it reads
+  the user's own Jellyfin API key from
+  ~/.config/bayouos/jellyfin-api.conf — no key is baked in.
+- **KWallet is disabled system-wide in the image** (kwalletrc
+  [Wallet] Enabled=false in every layer: skeleton /etc/xdg, the
+  stratum /etc/xdg, and /etc/skel/.config) — ouijabored66's
+  standing rule; the kwallet package itself is a hard Plasma
+  dependency and stays, but its daemon can never start or prompt.
+- **Muse as a Chromium web-app launcher**
+  (/usr/share/applications/muse.desktop, Exec `chromium
+  --app=https://muse.ai`, with the 512x512 Muse icon in
+  hicolor) — mirrors the web app ouijabored66 uses on the desktop.
+- **DVD rip service menu** (Dolphin, both profiles):
+  HandBrakeCLI 1.11.2-1 + libdvdcss 1.6.0-1 ship, and the rip
+  script scans the disc and encodes the **longest title** —
+  HandBrakeCLI 1.11.2 dropped the --main-title flag, so no build
+  may pass it. Pairs with the §8.4 DVD desktop launcher.
+- **ai-desktop 0.5.0** ships in the skeleton
+  (etc/skel/ai-desktop-venv, with the ~/bin/ai-desktop-gui
+  launcher) so the desktop-control tooling ouijabored66 uses is
+  present on a fresh install. Caveat: the baked venv's paths
+  assume the installing username; the rig rebuild should create
+  the venv at first boot instead.
+- **Bluetooth:** bluetooth.service is enabled in the image and
+  bluez-utils ships (bluetoothctl). On the desktop install the
+  AX210 adapter was dead until the service was enabled — the
+  enablement is part of the image now, not a post-install fix.
+- **GeForce NOW launcher** (§8.2) ships as
+  /usr/share/applications/geforce-now.desktop.
+
+Build 19.8 record: ISO 15,604,318,208 bytes, sha256
+3924420d7ff1ffae3e50f6b68f591bdd9e9d0b45bc13bd935d07140b0d2e07b4;
+full contents, method, and lessons in BUILD-LOG.md (SPEC UPDATE
+32 entry, 2026-11-29).
 
 ## 9. Build pipeline
 
