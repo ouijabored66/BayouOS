@@ -77,7 +77,7 @@ curl -s http://10.0.2.2:$HTTP_PORT/weave-guest-stage1.sh -o /root/stage1.sh
 curl -s http://10.0.2.2:$HTTP_PORT/weave-guest-stage2.sh -o /root/weave-guest-stage2.sh
 curl -s http://10.0.2.2:$HTTP_PORT/hijack-and-fetch.sh -o /root/hijack-and-fetch.sh
 curl -s http://10.0.2.2:$HTTP_PORT/$(basename $BEDROCK_SH) -o /root/$(basename $BEDROCK_SH)
-sh /root/stage1.sh
+BEDROCK_SH=/root/$(basename "$BEDROCK_SH") sh /root/stage1.sh
 poweroff
 CMDS
 sleep 5
@@ -128,11 +128,17 @@ python3 "$BEDROCK_DIR/drive-stage.py" $S3_PORT "$WORK/stage3.cmds" WEAVE-STAGE3-
 DRIVE_PID=$!
 sleep 5
 for i in $(seq 1 60); do
-  curl -sf "http://127.0.0.1:8123/bayouos-root.sfs" -o "$PAYLOAD.part" && break
+  if curl -sf "http://127.0.0.1:8123/bayouos-root.sfs" -o "$PAYLOAD.part"; then
+    mv "$PAYLOAD.part" "$PAYLOAD"
+    break
+  fi
+  if [ "$i" -eq 60 ]; then
+    echo "payload pickup failed" >&2
+    kill "$DRIVE_PID" "$S3_PID" 2>/dev/null || true
+    exit 1
+  fi
   sleep 30
 done
-[ -f "$PAYLOAD.part" ] || { echo "payload pickup failed" >&2; kill $DRIVE_PID $S3_PID; exit 1; }
-mv "$PAYLOAD.part" "$PAYLOAD"
 ls -la "$PAYLOAD"
 # Payload is on the host; the stage-3 VM (still serving) is no longer
 # needed. The target disk was synced before serve started; kill qemu.
