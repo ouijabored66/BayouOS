@@ -49,4 +49,4 @@ fi
 
 # -s / -e: show and enable need Bedrock crossfs (Bedrock init as pid 1).
 # Enable debian on the first boot into Bedrock instead.
-brl fetch -r sid -m http://deb.debian.org/debian -n debian -s -e debian
+/bedrock/bin/brl fetch -r sid -m http://deb.debian.org/debian -n debian -s -e debian
