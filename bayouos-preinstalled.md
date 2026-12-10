@@ -10,7 +10,7 @@ subscriptions.
 - **Chromium** — web browser
 - **Thunderbird** — email
 - **Konsole** — terminal (the only one)
-- **Bitwarden** — password manager
+- **1Password** + **1Password CLI** (`op`) — password manager
 - **Cider** — music, with the **Free Radio** plugin (internet radio:
   TuneIn + Radio Browser)
 - **KolourPaint** — paint / quick image edits

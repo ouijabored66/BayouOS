@@ -346,12 +346,16 @@ image and the default terminal on both profiles (ouijabored66,
 browser** (default handler for http/https and web MIME types) on
 both profiles (ouijabored66, 2026-11-26).
 
-**Password manager:** Bitwarden, preinstalled as the **default
-password manager** on both profiles (ouijabored66, 2026-11-26).
-**Build note (SPEC UPDATE 32):** build 19.8 ships Bitwarden
-2026.3.1-2 (desktop app, /usr/bin/bitwarden-desktop) **and the
-Bitwarden CLI 2026.2.0-1 (/usr/bin/bw)**. Both were missing from
-every earlier 19.x build despite this section.
+**Password manager:** 1Password, preinstalled as the **default
+password manager** on both profiles: the 1Password desktop app
+(/usr/bin/1password) and the 1Password CLI `op` (/usr/bin/op), built
+at image time from the official vendor downloads as the local
+packages distro/aur/1password and distro/aur/1password-cli
+(signatures verified against the 1Password code signing key).
+**History:** the original spec (ouijabored66, 2026-11-26) named
+Bitwarden, and build 19.8 shipped Bitwarden 2026.3.1-2 and Bitwarden
+CLI 2026.2.0-1 (patched into the payload by hand). 1Password
+replaces both; upgrading a 19.8 payload must remove them.
 
 **Remote desktop:** NoMachine, preinstalled on both profiles
 (ouijabored66, 2026-11-26) — the free edition, installed from NoMachine's

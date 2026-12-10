@@ -9,6 +9,28 @@ set -u
 
 fail() { echo "bayouos-bedrock-finalize: $*" >&2; exit 1; }
 
+fix_setuid_root() {
+  chown root:root "$1" || fail "chown $1"
+  chmod 4755 "$1" || fail "chmod $1"
+  [ "$(stat -Lc %a "$1")" = 4755 ] || fail "$1 must have mode 4755"
+  [ "$(stat -Lc %u:%g "$1")" = 0:0 ] || fail "$1 must be owned by root:root"
+  echo "Setuid permissions fixed: $1 (root:root 4755)"
+}
+
+# Chroot prep binds the installed Arch stratum over /usr.
+for helper in /usr/bin/unix_chkpwd /bedrock/strata/arch/usr/bin/unix_chkpwd; do
+  [ "$helper" = /usr/bin/unix_chkpwd ] || [ -e "$helper" ] || continue
+  [ -f "$helper" ] || fail "missing PAM helper: $helper"
+  fix_setuid_root "$helper"
+done
+
+for binary in su sudo passwd mount umount newgrp chsh chfn gpasswd; do
+  path=/usr/bin/$binary
+  if [ -f "$path" ] && [ ! -u "$path" ]; then
+    fix_setuid_root "$path"
+  fi
+done
+
 BUNDLE=$(realpath /etc/ca-certificates/extracted/tls-ca-bundle.pem 2>/dev/null || true)
 if [ -n "$BUNDLE" ] && [ -f "$BUNDLE" ]; then
   chown root:root "$BUNDLE" || fail "CA bundle chown"

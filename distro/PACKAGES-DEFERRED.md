@@ -29,7 +29,7 @@ install repo packages:
 - yt-dlp from the pinned GitHub release, if it is not already pulled in as `yt-dlp` from extra
 - ChromeOS-dark look-and-feel, Tela-dark icons, Vimix cursors (pinned theme build)
 - btrfs-assistant, if it is still AUR-only
-- Bitwarden, if the repo package name does not resolve
+- 1Password desktop app and 1Password CLI: local packages `distro/aur/1password` and `distro/aur/1password-cli`, built by makepkg at image time from the vendor-signed official downloads (verified with the 1Password key 3FEF9748469ADBE15DA7CA80AC2D62742012EA22)
 - abcde (not in core/extra/multilib on 2026-11-27; cdparanoia, flac, lame, vorbis-tools, and k3b are in the ISO)
 - vkbasalt and lib32-vkbasalt (not in the official repos on 2026-11-27)
 

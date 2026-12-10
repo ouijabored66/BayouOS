@@ -31,6 +31,8 @@ mkdir -p /mnt/target/bedrock/strata/arch/etc/systemd/system
 ln -sf /dev/null /mnt/target/bedrock/strata/arch/etc/systemd/system/systemd-firstboot.service
 
 echo "squashing woven tree..."
+chmod 4755 /mnt/target/bedrock/strata/arch/usr/bin/unix_chkpwd || fail unix_chkpwd-chmod
+[ "$(stat -c %a /mnt/target/bedrock/strata/arch/usr/bin/unix_chkpwd)" = 4755 ] || fail unix_chkpwd-mode
 mksquashfs /mnt/target /tmp/bayouos-root.sfs \
   -comp zstd -Xcompression-level 3 -noappend \
   -e proc sys dev run tmp mnt \
