@@ -45,5 +45,6 @@ Server = file://$STAGE/custompkgs
 EOF
 
 # 4. mkarchiso (needs root for pacstrap mounts).
+sudo rm -rf "$WORK/mkarchiso"
 sudo mkarchiso -v -w "$WORK/mkarchiso" -o "$OUT" "$STAGE"
 ls -la "$OUT"
