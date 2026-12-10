@@ -38,7 +38,7 @@ esac
 mkdir -p "$STATE_DIR"
 if [ -f "$STATE_FILE" ]; then
   if grep -q '^\[Last\]' "$STATE_FILE"; then
-    sed -i 's|^Session=.*|Session='"$SESSION"'|' "$STATE_FILE"
+    sed -i '/^\[Last\]/,/^\[/ s|^Session=.*|Session='"$SESSION"'|' "$STATE_FILE"
   else
     printf '[Last]\nSession=%s\n' "$SESSION" >> "$STATE_FILE"
   fi
