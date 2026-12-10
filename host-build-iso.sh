@@ -43,7 +43,10 @@ chroot "$BUILD" /usr/sbin/mkarchiso -v \
 RC=$?
 set -e
 
-umount "$BUILD/dev" "$BUILD/sys" "$BUILD/proc" "$BUILD$CROOT"
-ls -la "$OUT"
+CLEANUP_RC=0
+umount "$BUILD/dev" "$BUILD/sys" "$BUILD/proc" "$BUILD$CROOT" || CLEANUP_RC=$?
 echo "MKARCHISO-EXIT:$RC"
+[ "$RC" -eq 0 ] || exit "$RC"
+[ "$CLEANUP_RC" -eq 0 ] || exit "$CLEANUP_RC"
+ls -la "$OUT"
 echo "ISO-BUILD-DONE"
