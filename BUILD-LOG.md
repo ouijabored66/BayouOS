@@ -1149,8 +1149,24 @@ preserves the permissions it receives from the squashfs.
   through the Arch stratum bind and repairs other standard setuid-root
   binaries that exist and lack the bit.
 - The archiso profile sets the live PAM helper to root:root mode 4755.
-- The woven payload builder requires mode 4755 after pacstrap and
-  reapplies it on the Arch stratum immediately before squashing.
+- weave-guest-stage3.sh (payload builder) sets and verifies mode 4755
+  on the Arch stratum's unix_chkpwd immediately before mksquashfs.
 
 This branch also swaps Bitwarden for 1Password and the `op` CLI.
 This branch also bumps Grok Bot from 1.3.0 to 1.10.0.
+
+## 2026-12-09 review fixes
+
+- Set installed GRUB kernel parameters to `quiet` (found by Claude Code review).
+- Set executable permissions for the Calamares password merge script in the live profile and working tree (both reviews, with the mode issue found by Codex review).
+- Pass the guest-local Bedrock installer path to stage 1 (both reviews).
+- Publish the woven payload only after a successful download and fail if retries run out (found by Codex review).
+- Return the mkarchiso failure status before reporting ISO build success (found by Codex review).
+- systemd-firstboot mask applied by patch-iso.sh to the live rootfs; repo symlink still to be added with git.
+- Limit SDDM session updates to the `[Last]` section (found by Claude Code review).
+- Remove two unused virtual keyboard QML files (found by Claude Code review).
+- Order the live installer after `systemd-user-sessions.service` instead of `multi-user.target` to break the ordering cycle with its `WantedBy=multi-user.target` (found by Antigravity review).
+- Accept the Grok Bot binary under the Arch stratum path (`/bedrock/strata/arch/opt/Grok Bot/grok-bot`) as well as `/opt`, since the chroot binds only the Arch `/usr` (found by Antigravity review).
+- Call `/bedrock/bin/brl fetch` by absolute path in both Bedrock hijack scripts, because bare `brl` exits 127 before the first Bedrock boot (found by Antigravity review).
+- Remove the stale `mkarchiso` work directory before running mkarchiso, since a leftover one makes it exit 0 without rebuilding (found by Antigravity review).
+- Add `StateDirectory=bayouos` to the profile-select service so `/var/lib/bayouos` exists before `ExecStartPost` touches the marker (found by Antigravity review).

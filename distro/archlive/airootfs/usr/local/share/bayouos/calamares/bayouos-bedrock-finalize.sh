@@ -72,5 +72,6 @@ echo "Bedrock init: default arch:/sbin/init, timeout 0 (boots straight in)"
 [ -f /usr/share/applications/grok-bot.desktop ] \
   || fail "Grok Bot missing in target (spec section 8; distro/aur/grok-bot not in payload)"
 [ -x "/opt/Grok Bot/grok-bot" ] \
+  || [ -x "/bedrock/strata/arch/opt/Grok Bot/grok-bot" ] \
   || fail "Grok Bot binary missing in target"
 echo "Grok Bot present: /opt/Grok Bot/grok-bot + desktop entry"

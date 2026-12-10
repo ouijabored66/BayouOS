@@ -28,6 +28,7 @@ file_permissions=(
   ["/usr/local/bin/bayouos-profile-select"]="0:0:755"
   ["/usr/local/bin/bayouos-live-installer"]="0:0:755"
   ["/usr/local/share/bayouos/calamares/bayouos-bedrock-finalize.sh"]="0:0:755"
+  ["/usr/local/share/bayouos/calamares/bayouos-passwdmerge.sh"]="0:0:755"
   ["/usr/local/share/bayouos/calamares/bayouos-homesubvols.sh"]="0:0:755"
   ["/usr/local/share/bayouos/calamares/bayouos-snapper.sh"]="0:0:755"
   ["/usr/local/share/bayouos/calamares/bayouos-swap.sh"]="0:0:755"

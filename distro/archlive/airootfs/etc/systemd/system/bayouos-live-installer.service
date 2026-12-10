@@ -1,6 +1,6 @@
 [Unit]
 Description=BayouOS live installer (graphical)
-After=multi-user.target NetworkManager.service
+After=systemd-user-sessions.service NetworkManager.service
 Wants=NetworkManager.service
 
 [Service]
