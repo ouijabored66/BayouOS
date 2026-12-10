@@ -1,0 +1,7 @@
+# BayouOS sign-in mode page (Password / PIN / Password and PIN).
+# Show it after "users"; exec it right after "users" (settings.conf).
+---
+type: "viewmodule"
+name: "bayousignin"
+interface: "qtplugin"
+load: "libcalamares_viewmodule_bayousignin.so"
