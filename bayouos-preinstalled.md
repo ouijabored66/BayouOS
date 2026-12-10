@@ -24,7 +24,12 @@ subscriptions.
 - Gwenview (images), Okular (PDFs & documents)
 - KDE Connect (phone pairing), Bluedevil (Bluetooth)
 - ChromeOS-dark theme, Tela-dark icons, swamp wallpaper
-- Password sign-in (PIN sign-in planned for a later milestone)
+- Sign-in chosen at install: **Password**, **PIN** (4–12 digits for
+  login, lock screen and admin prompts; password still works), or
+  **Password and PIN** (PIN for login + lock screen, full password for
+  sudo/admin). Wrong PINs lock the PIN for 5 min after 5 tries.
+  KDE Wallet opens silently at login, never asks for a password
+  (in PIN modes its key is held by the machine, not your PIN)
 - GParted (disk partitions), Btrfs Assistant (home snapshots)
 
 ## Media tools

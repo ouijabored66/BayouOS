@@ -1,0 +1,72 @@
+# BayouOS local package: sign-in modes Password / PIN / Password and PIN
+# (owner decision 2026-12, supersedes the M2 password-only note in
+# distro/PIN-DECISION.md). Contents, all built from the files beside
+# this PKGBUILD:
+#   /usr/lib/bayouos/bayouos-pin-chkpwd      setuid-root PIN checker
+#                                            (rate limit 5 tries / 300 s)
+#   /usr/lib/security/pam_bayouos_wallet.so  stable KWallet key in pin/both
+#   /usr/lib/bayouos/bayouos-signin-apply    wires the mode into pam.d
+#   /usr/lib/calamares/modules/bayousignin/  installer page + job
+#   /etc/calamares/modules/bayousignin.conf
+#   /usr/share/bayouos/kwalletrc.live        live-ISO only: KWallet off
+# Tests (run as root in a throwaway chroot): tests/run-tests.sh.
+# The Calamares plugin only matters on the live ISO; the installed
+# system needs the helper, the PAM module and the apply script.
+pkgname=bayouos-signin
+pkgver=1.0
+pkgrel=1
+pkgdesc='BayouOS PIN / password sign-in (PAM helper, KWallet key module, Calamares page)'
+arch=(x86_64)
+url='https://bayouos.local'
+license=(GPL-3.0-or-later)
+depends=(pam libxcrypt openssl)
+makedepends=(calamares cmake ninja extra-cmake-modules qt6-base kcoreaddons)
+optdepends=('kwallet-pam: KWallet auto-unlock at login'
+            'calamares: the bayousignin installer page (live ISO)')
+backup=(etc/calamares/modules/bayousignin.conf)
+options=(!debug)
+# Local sources. makepkg cannot take a directory (or a file in a
+# subdirectory) as a source, so the plugin sources in calamares-module/
+# are copied from $startdir in build().
+source=(Makefile pinhash.h pinhash.c bayouos-pin-chkpwd.c pam_bayouos_wallet.c
+        bayouos-signin-apply kwalletrc.live README.md)
+sha256sums=('ca2697ecc02e0719e34b4bc5849f580db0f3487f3924f64337de263dac2bf3bb'
+            'dd852a8ff4c1d338c56dd1cb2dba35cdf282db51965c3e1084b356ca9750e370'
+            '6132164f579d67fe3f5fa88e338fe9b6bba71c7dd81d269359d5b3208e0a6165'
+            '652185eee3161acdb0ac1defeb647d3a7ed6f9d90ce1aa93d9ab76f56ac5c9e0'
+            '37fe0d81f79dc2729383c85045221f93bebb45b01ef7ca537e909b24630026f6'
+            'c6e3ec8b3eba0606e4129ed5b5faa8a9543901ed3f94f39fe6c90f69e1c6babe'
+            '26ba17116fcef25dbde78891f2cbf88533a64b8e986062e3fb998e7c5eb3d9ef'
+            '6049db85be9f371726e2131afac2690cc1d7c33fe543113ec8dbe77ff16ca9b3')
+
+_tree() {
+  rm -rf "$srcdir/tree"
+  mkdir -p "$srcdir/tree"
+  cd "$srcdir"
+  cp -L Makefile pinhash.h pinhash.c bayouos-pin-chkpwd.c pam_bayouos_wallet.c tree/
+  cp -r "$startdir/calamares-module" tree/
+}
+
+build() {
+  _tree
+  cd "$srcdir/tree"
+  # The Makefile pins -D_FORTIFY_SOURCE=2; drop makepkg's own to avoid a redefinition.
+  CFLAGS="${CFLAGS//-Wp,-D_FORTIFY_SOURCE=[0-9]/}" make
+  cmake -S calamares-module -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib
+  cmake --build build
+}
+
+package() {
+  cd "$srcdir/tree"
+  install -Dm755 bayouos-pin-chkpwd "$pkgdir/usr/lib/bayouos/bayouos-pin-chkpwd"
+  chmod 4755 "$pkgdir/usr/lib/bayouos/bayouos-pin-chkpwd"
+  install -Dm755 pam_bayouos_wallet.so "$pkgdir/usr/lib/security/pam_bayouos_wallet.so"
+  install -Dm755 "$srcdir/bayouos-signin-apply" "$pkgdir/usr/lib/bayouos/bayouos-signin-apply"
+  install -Dm644 "$srcdir/kwalletrc.live" "$pkgdir/usr/share/bayouos/kwalletrc.live"
+  install -Dm644 "$srcdir/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+  DESTDIR="$pkgdir" cmake --install build
+  install -Dm644 calamares-module/bayousignin.conf "$pkgdir/etc/calamares/modules/bayousignin.conf"
+  # calamares_add_plugin may also drop the config under /usr/share; keep only /etc.
+  rm -rf "$pkgdir/usr/share/calamares"
+}

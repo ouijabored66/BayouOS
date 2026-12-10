@@ -38,5 +38,5 @@ file_permissions=(
   ["/usr/local/share/bayouos/calamares/bayouos-initcpioall.sh"]="0:0:755"
   ["/usr/local/share/bayouos/calamares/bayouos-etc-mirror.sh"]="0:0:755"
   ["/usr/local/share/bayouos/calamares/bayouos-sddmtheme.sh"]="0:0:755"
-  ["/usr/local/share/bayouos/calamares/bayouos-nowallet.sh"]="0:0:755"
+  ["/usr/local/share/bayouos/calamares/bayouos-wallet-config.sh"]="0:0:755"
 )
