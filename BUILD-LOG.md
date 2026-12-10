@@ -1,4 +1,160 @@
-[... earlier output omitted: 157 lines, 12856 characters dropped from the start ...]
+# BayouOS BUILD-LOG — Muse Code builder on pikadesktop
+
+## 2026-11-26 ~19:00 UTC — Start, spec read, recon
+
+- Read `bayouos-spec.md` (v1.0) and `build-spec.md` (v0.3) completely before acting.
+- Scope tonight: M0 first (gates everything), then M1 only if M0 passes, M2/M3 only if M1 passes.
+- Workspace: `~/bayouos/` (391 GB free, 16 cores, 31 GB RAM per spec; host is PikaOS 4).
+- Git repo exists at `~/bayouos/.git` but has **zero commits** — will commit definitions before building (spec §9).
+
+### Environment deviations from the brief (verified, not assumed)
+- `sudo -n true` FAILS: `sudo: The "no new privileges" flag is set` — no host root, so no `apt install`.
+  Plan: userland tooling only (`apt-get download` + `dpkg-deb -x` under `~/bayouos/`).
+- `/dev/kvm` absent (CPU has `svm` flag, but no device node and no root to create/load it).
+  Plan: QEMU TCG (software emulation) instead of KVM. Slow but functional for the spike.
+- `qemu-system-x86_64` NOT installed (only `qemu-img/qemu-nbd` from qemu-utils). No OVMF on host.
+  Plan: fetch .debs into workspace and run extracted binaries; SeaBIOS from the qemu package covers
+  M0 (UEFI/OVMF needed only for M1 ISO boot proof).
+- Network: raw sockets blocked (`ping` fails), but HTTPS via proxy works (`curl https://archlinux.org` → 200).
+  All fetches must go through the proxy (http/https only).
+
+### Plan for M0
+1. Userland `qemu-system-x86_64` under `~/bayouos/.tools/`.
+2. Minimal Arch (Btrfs) VM on a qcow2 disk under `~/bayouos/m0/`, installed via arch-bootstrap/pacstrap equivalent.
+3. Bedrock hijack + `brl fetch debian` (sid) in the VM.
+4. Hand-rolled ArkDep-style deployment layout (say so in log if ArkDep itself fights the VM).
+5. Second deployment + switch + reboot; verify `brl list`, pacman, apt .deb-only install, ro-root on both sides.
+
+## Restart — 2026-11-26 20:00 CST (Lumen)
+
+Previous session stalled silently (~85 min, no output, 0% CPU) and was stopped at ouijabored66's direction. Builder relaunched with the same brief; log-before-each-stage instruction added.
+
+## 2026-11-27 02:00 UTC — M0 START (builder session 01a21abb)
+
+- Read `BRIEF.md` completely (incl. Lumen Correction 2026-11-26 18:36) and `bayouos-spec.md` v1.0 fully before acting. Scope: M0 first, gates everything; M1 only if M0 passes; M2/M3 only if M1 passes. Boundaries: VM + `~/bayouos/` only, no host-OS modification beyond build tooling, no physical disks/Claw/Windows, no host reboot.
+- Env verification (this session, sandboxed — outputs, not assumptions):
+  - `date -u` = 2026-11-27 02:00 UTC.
+  - `sudo -n true` FAILS: `The "no new privileges" flag is set` (exit 1). Matches prior run's finding; brief's apt pre-approval cannot execute without sudo in this sandbox. Plan: userland tooling (`.deb` extract under `~/bayouos/.tools/`); escalated apt only if user approves.
+  - `/dev/kvm` NOT visible in this sandbox's /dev (only core/fd/full/null/ptmx/pts/random/shm/stderr/stdin/stdout/tty/urandom/zero). BUT host `lsmod` shows `kvm_amd` + `kvm` loaded — host kernel has KVM. Sandbox /dev is restricted, so prior "absent" readings (mine now, previous run's) describe the sandbox, not the host. Lumen's host-side `KVM-OPEN-OK` test stands unless disproven.
+  - CPU flags include `svm` (AMD virtualization present).
+  - Proxy env set (http/https via 127.0.0.1:41473); raw sockets expected blocked per prior run.
+  - `qemu-img` 11.0.2 present on host PATH; `qemu-system-x86_64` NOT installed. Prior run staged `qemu-system-x86_1%3a11.0.2+ds-2_amd64.deb` (12.5 MB) + partial `qemu-sys/` extract in `.tools/`.
+  - `~/bayouos/m0/` empty; git repo has zero commits.
+- M0 plan: (1) verify host /dev/kvm + sudo via one escalated probe; (2) finish userland qemu-system-x86_64 extract; (3) qcow2 disk + minimal Arch (Btrfs) VM install; (4) Bedrock hijack + `brl fetch debian` (sid); (5) hand-rolled ArkDep-style deployment layout (will disclose substitution); (6) second deployment, switch, reboot; (7) verify brl/pacman/apt/ro-root both sides. M0-START logged BEFORE any stage work.
+
+## Restart 2 — 2026-11-26 20:28 CST (Lumen)
+
+Second silent stall (~27 min, 0% CPU, no log writes after M0 START). Relaunched at ouijabored66's direction with hard rules: sandbox-only, no escalation requests ever, TCG emulation, HOST-ACTION NEEDED protocol instead of waiting.
+
+## 2026-11-27 02:28 UTC — M0 START (builder session 01a21ad5, sandbox-only run)
+- Read BRIEF.md completely (incl. Correction 2026-11-26 18:36) and bayouos-spec.md v1.0 fully before acting. Scope: M0 gates everything; M1 only if M0 passes; M2/M3 only if M1 passes. Boundaries: VM + ~/bayouos/ only.
+- Hard rules for this run: sandbox-only, NEVER request escalated/outside-sandbox execution, TCG only (/dev/kvm + sudo NOT available by design of this run — Correction's KVM/apt route is host-side, not attempted here). If blocked: HOST-ACTION NEEDED entry, then continue or end cleanly. No stalls.
+- Env (this session): date 2026-11-27 02:28 UTC; /dev has no kvm (expected under these rules); proxy http/https via 127.0.0.1:34099; qemu-img 11.0.2 on PATH, qemu-system-x86_64 not on PATH; .tools/ has partial qemu-sys extract (usr/ only) + one .deb; m0/ empty; git zero commits.
+- M0-START logged BEFORE any stage work.
+
+## 2026-11-27 02:30 UTC — M0 stage 1 START: userland qemu-system-x86_64 under .tools/ (TCG)
+- Goal: extracted qemu-system-x86_64 runnable inside sandbox, no apt/sudo.
+
+## SPEC UPDATE — 2026-11-26 20:29 CST (Lumen, from ouijabored66)
+
+Spec section 8 updated: Chromium is the preinstalled default browser; default theme is ChromeOS-dark (com.github.vinceliuice.ChromeOS-dark + Tela-dark icons + Vimix cursors + Aurorae deco, matching ouijabored66's current desktop); default wallpaper is the swamp image on both profiles. Synced spec is at ~/bayouos/bayouos-spec.md.
+
+## 2026-11-27 02:38 UTC — M0 stage 1 RESULT: PASS (userland QEMU works, TCG available)
+- Extracted qemu-system-x86_64 11.0.2 + qemu-system-common/data, seabios, ipxe-qemu, libcapstone5, libfdt1, libpmem1, libslirp0, libvdeplug2t64, libndctl6, libdaxctl1 into ~/bayouos/.tools/root via apt-get download + dpkg-deb -x (no sudo, sandbox-safe).
+- `qemu-system-x86_64 --version` → 11.0.2 OK with LD_LIBRARY_PATH=.tools/root/usr/lib/x86_64-linux-gnu. `-accel help` lists tcg (+kvm/mshv/nitro present in binary but /dev/kvm absent in sandbox, so TCG per this run's rules).
+- Evidence: ldd shows zero missing libs.
+
+## 2026-11-27 02:38 UTC — M0 stage 2 START: TCG smoke test (bounded, no stall)
+- Goal: prove TCG executes a guest in this sandbox before committing to a full Arch install. Every QEMU run wrapped in `timeout`.
+
+## SPEC UPDATE 2 — 2026-11-26 20:32 CST (Lumen, from ouijabored66)
+
+Spec section 8 updated: Thunderbird preinstalled as default mail client (both profiles); CD ripping tools K3b (GUI) + abcde (terminal) with cdparanoia/flac/lame/vorbis-tools; yt-dlp installed from the official GitHub release binary (pinned + checksum) with ffmpeg, for ouijabored66's own videos.
+
+## 2026-11-27 02:45 UTC — M0 stage 2 RESULT: PASS (TCG executes guests in sandbox)
+- Evidence: `qemu-system-x86_64 -accel tcg -M pc -m 256 -display none -serial stdio -nodefaults -L .tools/root/usr/share/qemu` (after copying seabios bios.bin + bios-256k.bin into qemu datadir) ran until killed by `timeout 20` (signal 15 = guest still executing, no crash/JIT block). Missing-fw errors before the fix, clean run after.
+- Wrapper note: run with LD_LIBRARY_PATH=.tools/root/usr/lib/x86_64-linux-gnu and -L .tools/root/usr/share/qemu.
+
+## 2026-11-27 02:45 UTC — M0 stage 3 START: minimal Arch (Btrfs) system for the spike
+- Plan: fetch archlinux-bootstrap tarball via proxy into ~/bayouos/m0/, extract to build the Arch base without a slow TCG installer boot; qcow2+Btrfs disk comes after. Bounded fetches only.
+
+## SPEC UPDATE 3 — 2026-11-26 20:33 CST (Lumen, from ouijabored66)
+
+Spec section 8 core list: tailscale installed by default (joins ouijabored66's tailnet post-install; no credentials in the image).
+
+## SPEC UPDATE 4 — 2026-11-26 20:34 CST (Lumen, approved by ouijabored66)
+
+Gap-fillers added to spec section 8: cups + gutenprint (printing), gwenview, okular, bluedevil, firewalld (on by default), ntfs-3g + exfatprogs, noto-fonts + noto-fonts-emoji, btrfs-assistant.
+
+## SPEC UPDATE 5 — 2026-11-26 20:35 CST (Lumen, from ouijabored66)
+
+Spec section 8.2: standing rule recorded — gaming tools are free only, no subscriptions or paid tiers for any preinstalled tool; full list audited and compliant.
+
+## SPEC UPDATE 6 — 2026-11-26 20:36 CST (Lumen, from ouijabored66)
+
+Spec section 8.2: Battle.net added — ships as a pre-staged Lutris installer (Bottles alternate), Wine/Proton under the hood; no native Linux client exists.
+
+## SPEC UPDATE 7 — 2026-11-26 20:37 CST (Lumen, from ouijabored66)
+
+Spec section 8: Konsole is the only terminal emulator in the image and the default terminal on both profiles.
+
+## SPEC UPDATE 8 — 2026-11-26 20:38 CST (Lumen, from ouijabored66)
+
+Spec section 8: gparted added for disk/partition management (ouijabored66's pick over KDE Partition Manager).
+
+## SPEC UPDATE 9 — 2026-11-26 20:39 CST (Lumen, from ouijabored66)
+
+Spec section 8 media tools: Free Radio added — Cider desktop app + ouijabored66's Free Radio plugin (github.com/ouijabored66/Cider-4-Radio-Plugin, pinned release) preinstalled.
+
+## SPEC UPDATE 10 — 2026-11-26 20:40 CST (Lumen, from ouijabored66)
+
+Spec section 8: official Grok Bot desktop app added — installed at image time from the official Linux installer (downloads.cursor.com stable, pinned).
+
+## SPEC UPDATE 11 — 2026-11-26 20:41 CST (Lumen, from ouijabored66)
+
+Spec section 8: Bitwarden preinstalled as the default password manager (both profiles).
+
+## SPEC UPDATE 12 — 2026-11-26 20:42 CST (Lumen, from ouijabored66)
+
+Spec section 8: Cider is the default music app/service on both profiles (with the Free Radio plugin preinstalled).
+
+## SPEC UPDATE 13 — 2026-11-26 20:43 CST (Lumen, from ouijabored66)
+
+Spec section 8: NoMachine (free edition, official Linux package) preinstalled on both profiles for remote desktop.
+
+## 2026-11-27 02:55 UTC — M0 stage 3 RESULT: PASS (Arch bootstrap verified + extracted)
+- Fetched archlinux-bootstrap-2026.11.01-x86_64.tar.zst (127,575,204 bytes) from mirror.rackspace via proxy (~630 kB/s avg; archlinux.org direct = 403 via this proxy, noted).
+- sha256 `655bc99849b80859173fa39338a6c910185e952173f6a1a61526cfa34ab8339c` matches published sha256sums.txt. Extracted to ~/bayouos/m0/root.x86_64 (615 MB, pacman + mirrorlist present).
+- 354 extract errors ALL confined to etc/ca-certificates/extracted/cadir/ (hash-dir symlinks); main bundles (tls-ca-bundle.pem, ca-bundle.trust.crt, /etc/ssl/certs ×357) intact. Cosmetic; regenerable later. Non-blocking.
+
+## 2026-11-27 02:56 UTC — M0 stage 4 START: Arch userland + pacman via proot (sandbox, no arch-chroot mounts)
+- Plan: userland proot for chroot-equivalent; pacman-key init; pacman -Sy; install minimal set. Bounded steps only.
+
+## SPEC UPDATE 14 — 2026-11-26 20:44 CST (Lumen, from ouijabored66)
+
+Spec section 8.2: Greenlight (Flatpak) and GeForce NOW (Chromium web-app launcher for play.geforcenow.com) added to cloud gaming.
+
+## SPEC UPDATE 15 — 2026-11-26 20:45 CST (Lumen, from ouijabored66)
+
+Spec section 8: KolourPaint preinstalled as the default paint app (both profiles).
+
+## 2026-11-27 02:58 UTC — M0 stage 4 RESULT: PASS (Arch userland + pacman fully working, sandbox)
+- proot unusable here (ptrace blocked: TRACEME Operation not permitted) — documented, abandoned.
+- fakeroot-sysv (userland .deb) + `pacman --root/--config/--dbpath/--cachedir/--gpgdir` works: `pacman --version` → 7.1.0/libalpm 16.0.1.
+- Keyring without gpg-agent (AF_UNIX bind blocked → agent can't start): imported 182 Arch keys + ownertrust with HOST gpg into fresh homedir, installed as $ARCHROOT/etc/pacman.d/gnupg/{pubring.kbx,trustdb.gpg,gpg.conf}. Evidence: `-Sy` synced core.db (130,499 B) + extra.db (9,058,461 B); `-Sl core` and `-Si pacman` answer correctly.
+- Sandbox config at ~/bayouos/m0/pacman-m0.conf (absolute mirrorlist Include, DownloadUser commented). Helpers: .tools/arch-pacman.sh, arch-run.sh, arch-key.sh, qemu-run.sh.
+
+## 2026-11-27 02:59 UTC — M0 stage 5 START: install bootable Arch set into the root
+- Target: base + linux + btrfs-progs (+ grub later) via arch-pacman.sh -S. Bounded fetches; will time-box.
+
+## SPEC UPDATE 16 — 2026-11-26 20:46 CST (Lumen, from ouijabored66)
+
+Spec section 8: isoimagewriter (KDE ISO Image Writer) added — USB ISO writer preinstalled.
+
+## DECISION — 2026-11-26 20:55 CST (Lumen, from ouijabored66)
+
+Fallback pre-decided by ouijabored66: if the M0 Bedrock x immutable gating test fails, drop IMMUTABILITY and keep Bedrock Arch with the native Debian stratum. On failure: log the evidence and end the run; Lumen relaunches on the fallback design. Spec section 12 and BRIEF.md updated.
+
 ## 2026-11-27 03:20 UTC — M0 stage 5 note: sandbox GPG limits found (evidence)
 - AF_UNIX sockets blocked sandbox-wide (python socket bind → PermissionError; AF_INET loopback OK). Consequences: gpg-agent can never start → no pacman-key --init/--populate/--lsign, no keygen, ever, in this sandbox. proot dead (no ptrace), arch-chroot mounts unavailable — fakeroot + pacman --root is the working path.
 - Hand-built keyring (182 Arch keys + ultimate ownertrust on the 5 master fingerprints from archlinux-trusted) verifies modern-key packages (Pierre Schmitz: Good [full]) but alpm/gpgme rejects packages signed by SHA1-era keys (Tobias Powalowski btrfs-progs: split [unknown]/[full] uids; lzo similar). Upstream repairs this via lsign (needs agent). Import was rebuilt with --allow-weak-key-signatures; still split.
