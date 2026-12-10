@@ -7,7 +7,7 @@ for what changes.
 ## Requirements
 
 - An x86_64 Debian or Arch host, run as root, with network access
-- Packages: `squashfs-tools xorriso libarchive-tools zstd curl gpg git`
+- Packages: `squashfs-tools xorriso libarchive-tools zstd curl gpg git python3`
   (on Arch, `libarchive` provides `bsdtar`). `cosign` is optional and adds a
   sigstore check of Codex.
 - About **150 GB** free in the workdir. The script refuses to start with less
@@ -28,7 +28,9 @@ It works out which files changed with
 `git diff --name-only origin/main...HEAD -- distro/archlive/airootfs`. To pass
 the list yourself, set `FILES="rel/path ..."` (paths relative to `airootfs/`).
 `bayouos-bedrock-finalize.sh` is always copied. Paths that contain tailscale or
-jellyfin are never copied.
+jellyfin are never copied. The patch edits the live Calamares `settings.conf`
+in place and skips that path in the generic copy. It skips deleted source
+files and installs the new sign-in and wallet modules directly.
 
 Optional environment variables:
 
@@ -58,6 +60,13 @@ the script, and a trap unmounts everything it mounted.
    - repairs the setuid bits
    - installs the four AI CLIs in `/opt/ai-cli` and checks their versions with
      a throwaway HOME
+   - builds and installs `bayouos-signin`, ensures `kwallet-pam` is present,
+     and sets up password sign-in and KWallet in both payload etc layers.
+     If the Arch stratum lacks Calamares, the script builds the vendored
+     Calamares package for the plugin build and removes it afterwards.
+     Step 4f also installs the live Calamares plugin, checks that Calamares
+     is 3.4.x with Qt 6 and that the new binaries' dependencies resolve in
+     the live rootfs, then patches the live installer sequence in place.
    - also builds and installs the desktop apps cursor 3.33.38,
      antigravity-ide 2.10.0 and antigravity 2.39.0 the same way (sha256 pins
      only; the vendors offer no signature for these files)
@@ -86,6 +95,10 @@ the script, and a trap unmounts everything it mounted.
    This covers the versions and `.desktop` entries of every desktop app, the
    list of removed Muse paths with a check that none remain, and a check that
    no app logins or state exist under `/root` or `/etc/skel`.
+   It also checks the sign-in files and installer sequence, both KWallet
+   configurations, the scripts' syntax, and the setuid bits for the PIN
+   helper and `unix_chkpwd`. It applies each PAM mode twice in a temporary
+   copy and fails if the rules are wrong or the second run changes them.
 9. Splits the ISO into 1,950,000,000-byte parts (`bayouos-19.8.1.iso.part-aa`,
    `-ab`, …) and writes `SHA256SUMS` for the ISO and every part.
 
@@ -95,6 +108,56 @@ Outputs in `outdir`:
 - `SHA256SUMS`
 - `VERIFY.txt`
 - `pacman-Qkk-report.txt`
+
+## KDE Wallet
+
+The ISO enables KWallet and the Secret Service API on new installs. In
+Password mode, the login password is the wallet key. In PIN and Both modes,
+PAM derives the user's wallet key from the per-machine secret in
+`/etc/bayouos/wallet-master-key` (root-only, mode `0600`). That avoids an
+empty wallet key and lets PAM open the wallet for either sign-in credential.
+The user's session can retrieve its own wallet key, so KWallet offers no
+protection against someone who has access to that session or to root.
+KWallet is disabled in the live session to avoid prompts because live
+session data is ephemeral. Existing installs are not changed.
+
+## Sign-in choice
+
+Choose a mode on the Calamares Sign-in page after setting the account
+password. Installs that skip Calamares use Password mode.
+
+| Mode | SDDM and lock screen | sudo and polkit |
+| --- | --- | --- |
+| Password | Password | Password |
+| PIN | PIN or password | PIN or password |
+| Both (Password and PIN) | PIN or password | Password |
+
+The password always works as a fallback, including during a PIN lockout.
+The root-owned setuid helper `/usr/lib/bayouos/bayouos-pin-chkpwd` checks the
+PIN against a yescrypt hash in `/etc/bayouos/pin/<user>` (root-owned, mode
+`0600`). Five failed PIN attempts lock PIN verification for 300 seconds.
+The PIN is never passed in command arguments, stored in Calamares
+GlobalStorage, or written to logs.
+
+To change a PIN, use a private file containing one line of 4–12 digits.
+Run the command from an Arch-stratum shell (`strat arch bash` opens one).
+Replace `USER` with the account name and `pinfile` with the file path.
+
+```sh
+sudo /usr/lib/bayouos/bayouos-pin-chkpwd --set USER < pinfile
+```
+
+To switch modes, edit `/etc/bayouos/signin-mode` to contain `password`,
+`pin`, or `both`. When entering PIN or Both for the first time, set a PIN
+with the command above and create the machine wallet key with
+`sudo /usr/lib/bayouos/bayouos-pin-chkpwd --init-wallet-key`. Apply the mode
+to both Bedrock etc layers.
+
+```sh
+sudo /usr/lib/bayouos/bayouos-signin-apply /etc
+sudo install -m 0644 /etc/bayouos/signin-mode /bedrock/strata/arch/etc/bayouos/signin-mode
+sudo /usr/lib/bayouos/bayouos-signin-apply /bedrock/strata/arch/etc
+```
 
 ## Notes
 

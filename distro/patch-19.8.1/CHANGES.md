@@ -9,6 +9,43 @@
   has the lock fix) and the other files this branch changed under
   `distro/archlive/airootfs` are copied into the live rootfs.
 
+## KDE Wallet
+
+- New installs enable KWallet and its Secret Service API. In Password mode,
+  KWallet uses the login password and PAM opens the wallet at login.
+- In PIN and Both modes, the wallet opens with a per-user key derived from a
+  per-machine secret stored in `/etc/bayouos/wallet-master-key` (root-only,
+  mode `0600`). This avoids an empty wallet key and lets either credential
+  unlock the wallet. The user's session can retrieve its own wallet key, so
+  the wallet offers no protection against someone with access to that session
+  or to root.
+- KWallet is disabled in the live session to suppress wallet prompts. Live
+  session data is ephemeral. Existing installs are not changed by this ISO patch.
+
+## Sign-in choice
+
+Calamares offers Password, PIN, and Password and PIN (Both) after account
+creation. Installs that skip Calamares default to Password.
+
+| Mode | SDDM and lock screen | sudo and polkit |
+| --- | --- | --- |
+| Password | Password | Password |
+| PIN | PIN or password | PIN or password |
+| Both | PIN or password | Password |
+
+The account password always works as a fallback. PAM uses
+`/usr/lib/bayouos/bayouos-pin-chkpwd`, a root-owned setuid helper, to verify
+the PIN against a yescrypt hash in `/etc/bayouos/pin/<user>` (root-owned,
+mode `0600`). Five failed PIN attempts lock PIN verification for 300 seconds.
+The PIN is never passed in command arguments, stored in Calamares
+GlobalStorage, or written to logs.
+
+Change a PIN with `sudo /usr/lib/bayouos/bayouos-pin-chkpwd --set USER < pinfile`.
+To switch modes, set `/etc/bayouos/signin-mode` to `password`, `pin`, or
+`both` and run `sudo /usr/lib/bayouos/bayouos-signin-apply /etc`. See
+[the patch README](README.md#sign-in-choice) for the Bedrock layers and first-time
+PIN setup.
+
 ## Live first-boot setup
 - Step 5 of `patch-iso.sh` masks `systemd-firstboot.service` in the live rootfs
   by linking `etc/systemd/system/systemd-firstboot.service` to `/dev/null`.

@@ -4,7 +4,7 @@
 # Usage (as root, x86_64 Debian or Arch host):
 #   distro/patch-19.8.1/patch-iso.sh <orig.iso> <workdir> <outdir>
 # Host tools: squashfs-tools xorriso libarchive-tools(bsdtar) zstd curl gpg
-#             coreutils util-linux git (optional: cosign, shellcheck)
+#             coreutils util-linux git python3 (optional: cosign, shellcheck)
 # Env:  FILES="a b ..."  override the list of distro/archlive/airootfs files
 #                        copied into the live rootfs (paths relative to airootfs/)
 #       GPG_KEY=<keyid>   re-sign airootfs.sfs (otherwise the .sig is dropped)
@@ -95,6 +95,17 @@ CURSOR_URL=https://downloads.cursor.com/lab/${CURSOR_VER}/linux/x64/agent-cli-pa
 CURSOR_SHA256=49a6a2d2c1aa87ad1156d1e639bdefc679c698e90191f7ef591803824063bc68
 
 SETUID_4755=(su sudo passwd mount umount newgrp chsh chfn gpasswd pkexec fusermount3 newuidmap newgidmap)
+PIN_HELPER=usr/lib/bayouos/bayouos-pin-chkpwd
+SIGNIN_APPLY=usr/lib/bayouos/bayouos-signin-apply
+WALLET_PAM=usr/lib/security/pam_bayouos_wallet.so
+SIGNIN_MODULE=usr/lib/calamares/modules/bayousignin
+SIGNIN_PLUGIN=$SIGNIN_MODULE/libcalamares_viewmodule_bayousignin.so
+SIGNIN_CONF=etc/calamares/modules/bayousignin.conf
+CALAMARES_SETTINGS=etc/calamares/settings.conf
+WALLET_SCRIPT=usr/local/share/bayouos/calamares/bayouos-wallet-config.sh
+WALLET_CONFIG=etc/calamares/modules/shellprocess-walletconfig.conf
+OLD_WALLET_SCRIPT=usr/local/share/bayouos/calamares/bayouos-nowallet.sh
+OLD_WALLET_CONFIG=etc/calamares/modules/shellprocess-nowallet.conf
 
 # ---------------------------------------------------------------- helpers
 step() { printf '\n===== [patch-19.8.1] STEP %s =====\n' "$*"; }
@@ -112,7 +123,7 @@ mkdir -p "$2" "$3"
 WORK=$(readlink -f "$2")
 OUT=$(readlink -f "$3")
 
-for t in unsquashfs mksquashfs xorriso bsdtar zstd curl gpg sha256sum sha512sum split mount umount chroot timeout; do
+for t in unsquashfs mksquashfs xorriso bsdtar zstd curl gpg sha256sum sha512sum split mount umount chroot timeout python3; do
   command -v "$t" >/dev/null || die "missing host tool: $t"
 done
 
@@ -351,6 +362,134 @@ set_mode_if() { # mode owner path  (only if it exists as a real file)
   log "set $1 $2 on ${f#"$WORK"/}"
 }
 
+signin_settings() { # patch|verify settings.conf
+  python3 - "$@" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+action, filename = sys.argv[1:]
+path = Path(filename)
+with path.open(newline="") as stream:
+    lines = stream.readlines()
+
+def entry(text):
+    return text.split("#", 1)[0].strip()
+
+def require(condition, message):
+    if not condition:
+        sys.exit(f"{filename}: {message}")
+
+def one(indices, description):
+    require(len(indices) == 1, f"expected one {description}, found {len(indices)}")
+    return indices[0]
+
+def section(name):
+    start = one([i for i, line in enumerate(lines)
+                 if not line[0].isspace() and entry(line) == f"{name}:"], name)
+    end = next((i for i in range(start + 1, len(lines))
+                if re.match(r"^[\w-]+:", lines[i])), len(lines))
+    return start, end
+
+instance_start, instance_end = section("instances")
+sequence_start, sequence_end = section("sequence")
+sections = {"show": [], "exec": []}
+block = []
+for i in range(sequence_start + 1, sequence_end):
+    start = re.fullmatch(r"-\s+(show|exec):", entry(lines[i]))
+    if start:
+        block = []
+        sections[start[1]].append(block)
+    elif entry(lines[i]):
+        block.append(i)
+
+def items(block, name):
+    return [i for i in block if re.fullmatch(r"-\s+" + re.escape(name), entry(lines[i]))]
+
+def instances(name):
+    return [i for i in range(instance_start + 1, instance_end)
+            if re.fullmatch(r"-\s+id:\s+" + re.escape(name), entry(lines[i]))]
+
+exec_block = one(sections["exec"], "exec list")
+show_block = one([block for block in sections["show"] if items(block, "users")],
+                 "show list containing users")
+old, new = "bayouos-nowallet", "bayouos-walletconfig"
+old_job, new_job = (f"shellprocess@{name}" for name in (old, new))
+changes = {}
+
+def insert_item(i, name):
+    indent = re.match(r"\s*", lines[i]).group()
+    newline = "\r\n" if lines[i].endswith("\r\n") else "\n"
+    return indent + "- " + name + newline
+
+for name, block in (("show", show_block), ("exec", exec_block)):
+    user = one(items(block, "users"), f"users entry in {name}")
+    signin = items(block, "bayousignin")
+    if action == "patch":
+        require(not signin, f"unexpected bayousignin entry in {name}")
+        changes[user] = lines[user] + insert_item(user, "bayousignin")
+    else:
+        require(len(signin) == 1 and block.index(signin[0]) == block.index(user) + 1,
+                f"expected bayousignin immediately after users in {name}")
+
+def wallet_instance_config(i, config):
+    end = next((j for j in range(i + 1, instance_end)
+                if re.match(r"\s*-\s+id:", lines[j])), instance_end)
+    stanza = range(i + 1, end)
+    one([j for j in stanza if re.fullmatch(r"module:\s+shellprocess", entry(lines[j]))],
+        "wallet instance shellprocess module")
+    return one([j for j in stanza
+                if re.fullmatch(r"config:\s+" + re.escape(config), entry(lines[j]))],
+               f"wallet instance config {config}")
+
+if action == "patch":
+    require(not instances(new) and not items(exec_block, new_job), "unexpected walletconfig entries")
+    old_refs = [i for i, line in enumerate(lines) if "nowallet" in entry(line)]
+    if old_refs:
+        instance = one(instances(old), "nowallet instance")
+        config = wallet_instance_config(instance, "shellprocess-nowallet.conf")
+        job = one(items(exec_block, old_job), "nowallet exec entry")
+        require(set(old_refs) == {instance, config, job}, "unexpected nowallet references")
+        for i in (instance, config, job):
+            changes[i] = lines[i].replace("nowallet", "walletconfig", 1)
+    else:
+        anchor = "bayouos-etcmirror" if items(exec_block, "shellprocess@bayouos-etcmirror") else "bayouos-chrootcleanup"
+        job = one(items(exec_block, f"shellprocess@{anchor}"), f"{anchor} exec anchor")
+        instance = one(instances(anchor), f"{anchor} instance anchor")
+        newline = "\r\n" if lines[instance].endswith("\r\n") else "\n"
+        indent = re.match(r"\s*", lines[instance]).group()
+        changes[instance] = "".join(indent + line + newline for line in (
+            "- id:          bayouos-walletconfig", "  module:      shellprocess",
+            "  config:      shellprocess-walletconfig.conf", "  weight:      1",
+        )) + lines[instance]
+        changes[job] = insert_item(job, new_job) + lines[job]
+        print(f"no nowallet entry in live settings.conf; inserted walletconfig before {anchor}")
+    with path.open("w", newline="") as stream:
+        stream.writelines(changes.get(i, line) for i, line in enumerate(lines))
+else:
+    require(not any("nowallet" in entry(line) for line in lines), "found obsolete nowallet reference")
+    wallet_instance_config(one(instances(new), "walletconfig instance"), "shellprocess-walletconfig.conf")
+    one(items(exec_block, new_job), "walletconfig exec entry")
+PY
+}
+
+kwallet_auth_ok() { grep -Eq '^[[:space:]]*-?auth[[:space:]]+[^#]*pam_kwallet5\.so([[:space:]]|$)' "$1"; }
+kwallet_session_ok() { grep -Eq '^[[:space:]]*-?session[[:space:]]+[^#]*pam_kwallet5\.so[[:space:]]+[^#]*auto_start([[:space:]]|$)' "$1"; }
+
+ensure_kwallet_pam() { # etc-dir vendor-pam-dir
+  local svc file
+  for svc in sddm kde; do
+    file=$1/pam.d/$svc
+    if [[ ! -f $file ]]; then
+      [[ -f $2/$svc ]] || die "cannot find baseline PAM stack for $file"
+      install -m 644 "$2/$svc" "$file"
+    fi
+    # Keep the password-mode wallet lines across mode switches.
+    kwallet_auth_ok "$file" || printf '\n-auth optional pam_kwallet5.so\n' >> "$file"
+    kwallet_session_ok "$file" || printf '\n-session optional pam_kwallet5.so auto_start\n' >> "$file"
+  done
+}
+
 # ================================================================ STEP 1
 step "1 verify input ISO and free space"
 [[ -f $ORIG_ISO ]] || die "no such ISO: $ORIG_ISO"
@@ -421,8 +560,8 @@ for R in "$P" "$A"; do
   shopt -u nullglob nocaseglob
 done
 
-step "4d build and install 1password, 1password-cli, grok-bot, cursor, antigravity-ide, antigravity"
-LOCAL_PKGS=(1password-cli 1password grok-bot cursor antigravity-ide antigravity)
+step "4d build and install local packages"
+LOCAL_PKGS=(1password-cli 1password grok-bot cursor antigravity-ide antigravity bayouos-signin)
 inarch pacman -S --needed --noconfirm base-devel sudo
 # system uid (<1000) so the 1password PKGBUILD does not list it in POLICY_OWNERS
 inarch id bayoubuild >/dev/null 2>&1 && die "user bayoubuild already exists in the stratum"
@@ -435,6 +574,15 @@ for d in "${LOCAL_PKGS[@]}"; do
   [[ -f $REPO/distro/aur/$d/PKGBUILD ]] || die "missing $REPO/distro/aur/$d"
   cp -a "$REPO/distro/aur/$d" "$A/tmp/build/$d"
 done
+# Use the vendored Calamares build if the payload lacks the plugin SDK.
+TEMP_CALAMARES=0
+if ! inarch pacman -Q calamares >/dev/null 2>&1; then
+  TEMP_CALAMARES=1
+  calamares_src=$REPO/distro/aur/calamares
+  cp -a "$calamares_src/calamares" "$A/tmp/build/calamares"
+  cp "$calamares_src"/upstream/calamares-*.tar.gz "$A/tmp/build/calamares/"
+  inarch pacman -S --needed --noconfirm cmake
+fi
 fetch "$OP_KEY_URL" "$DL/1password.asc"
 cp "$DL/1password.asc" "$A/tmp/build/1password.asc"
 inarch chown -R bayoubuild: /tmp/build
@@ -444,18 +592,27 @@ asbuild gpg --batch --import /tmp/build/1password.asc
 asbuild gpg --batch --with-colons --fingerprint | grep -q "^fpr:::::::::${OP_KEY_FPR}:" \
   || die "1Password key fingerprint mismatch"
 log "1Password signing key fingerprint OK: $OP_KEY_FPR"
+build_local_pkg() { # source dirname, package destination inside chroot
+  log "makepkg $1"
+  asbuild /bin/sh -c 'cd "/tmp/build/$1" && PKGDEST=$2 exec makepkg -s --noconfirm --cleanbuild' sh "$1" "$2" \
+    || die "makepkg failed for $1"
+}
+if [[ $TEMP_CALAMARES == 1 ]]; then
+  build_local_pkg calamares /tmp/build/calamares
+  inarch pacman -U --noconfirm /tmp/build/calamares/calamares-3.4.2-2-x86_64.pkg.tar.zst
+fi
 BUILT=()
 for d in "${LOCAL_PKGS[@]}"; do
-  log "makepkg $d"
-  chroot "$A" /usr/bin/env -i PATH=/usr/bin:/usr/sbin HOME=/tmp/build/home LANG=C.UTF-8 \
-    /bin/sh -c "cd /tmp/build/$d && PKGDEST=/tmp/build/out exec setpriv --reuid=bayoubuild --regid=bayoubuild --init-groups makepkg -s --noconfirm --cleanbuild" \
-    || die "makepkg failed for $d"
+  build_local_pkg "$d" /tmp/build/out
 done
 shopt -s nullglob
 for f in "$A"/tmp/build/out/*.pkg.tar.*; do [[ $f == *.sig ]] || BUILT+=("/tmp/build/out/$(basename "$f")"); done
 shopt -u nullglob
 [[ ${#BUILT[@]} -ge ${#LOCAL_PKGS[@]} ]] || die "expected ${#LOCAL_PKGS[@]} built packages, got ${#BUILT[@]}"
 inarch pacman -U --noconfirm "${BUILT[@]}"
+if [[ $TEMP_CALAMARES == 1 ]]; then
+  inarch pacman -R --noconfirm calamares
+fi
 while read -r name want; do
   got=$(inarch pacman -Q "$name" | awk '{print $2}')
   [[ ${got%-*} == "$want" ]] || die "$name version $got != $want"
@@ -597,6 +754,89 @@ for R in "$A" "$P"; do
   done
 done
 
+step "4f sign-in + wallet"
+SIGNIN_PKGS=()
+for f in "${BUILT[@]}"; do
+  [[ ${f##*/} == bayouos-signin-*.pkg.tar.* ]] && SIGNIN_PKGS+=("$A$f")
+done
+[[ ${#SIGNIN_PKGS[@]} == 1 ]] || die "expected one built bayouos-signin package"
+log "installed $(inarch pacman -Q bayouos-signin)"
+if ! inarch pacman -Q kwallet-pam >/dev/null; then
+  inarch pacman -S --needed --noconfirm kwallet-pam
+fi
+inarch pacman -Q kwallet-pam
+[[ -f $A/usr/lib/security/pam_kwallet5.so ]] || die "kwallet-pam is missing pam_kwallet5.so in the Arch stratum"
+
+signin_files=(usr/lib/bayouos "$WALLET_PAM" "$SIGNIN_MODULE")
+bsdtar -xpf "${SIGNIN_PKGS[0]}" -C "$L" "${signin_files[@]}" "$SIGNIN_CONF" usr/share/bayouos \
+  || die "could not extract bayouos-signin into the live rootfs"
+set_mode_if 4755 0:0 "$L/$PIN_HELPER"
+if [[ ! -L $P/usr && ! $P/usr -ef $A/usr ]]; then
+  bsdtar -xpf "${SIGNIN_PKGS[0]}" -C "$P" "${signin_files[@]}" \
+    || die "could not extract bayouos-signin into the payload /usr"
+  set_mode_if 4755 0:0 "$P/$PIN_HELPER"
+fi
+for R in "$A" "$P" "$L"; do
+  [[ $R == "$P" && -L $P/usr ]] && continue
+  [[ -f $R/$PIN_HELPER && ! -L $R/$PIN_HELPER && $(stat -c '%a %u:%g' "$R/$PIN_HELPER") == "4755 0:0" ]] \
+    || die "expected root:root 4755 on $R/$PIN_HELPER"
+  [[ -x $R/$SIGNIN_APPLY && -f $R/$WALLET_PAM && -f $R/$SIGNIN_MODULE/module.desc && -f $R/$SIGNIN_PLUGIN ]] \
+    || die "incomplete bayouos-signin files in $R"
+done
+
+inlive() { chroot "$L" /usr/bin/env -i PATH=/usr/bin:/usr/sbin LANG=C "$@"; }
+if live_calamares=$(inlive pacman -Q calamares 2>/dev/null); then
+  [[ $live_calamares =~ ^calamares[[:space:]]+([0-9]+:)?3\.4\.[0-9]+ ]] \
+    || die "expected live Calamares 3.4.x, got $live_calamares"
+else
+  # the live rootfs may carry no pacman db: fall back to the files themselves
+  [[ -x $L/usr/bin/calamares && -d $L/usr/lib/calamares/modules/usersq ]] \
+    || die "cannot determine the live Calamares version (no pacman db, no calamares files)"
+  live_calamares="calamares (pacman db entry unavailable; modules present)"
+  log "WARNING: live rootfs has no pacman db entry for calamares; assuming the 3.4.x build shipped in 19.8"
+fi
+compgen -G "$L/usr/lib/libQt6Core.so*" >/dev/null || die "live Calamares has no Qt6 Core library"
+for f in "$PIN_HELPER" "$WALLET_PAM" "$SIGNIN_PLUGIN"; do
+  deps=$(inlive ldd -r "/$f" 2>&1) || die "live dependency check failed for /$f: $deps"
+  if grep -Eq 'not found|undefined symbol' <<<"$deps"; then
+    die "unresolved live dependencies for /$f: $deps"
+  fi
+  if [[ $f == "$SIGNIN_PLUGIN" ]]; then
+    grep -qE 'libQt6Core\.so.* => /' <<<"$deps" \
+      || die "bayousignin plugin Qt major does not match live Qt6"
+  fi
+done
+log "$live_calamares, Qt6 and bayouos-signin dependencies verified in live rootfs"
+
+LIVE_TREE=$REPO/distro/archlive/airootfs
+install -D -o 0 -g 0 -m 644 "$LIVE_TREE/$WALLET_CONFIG" "$L/$WALLET_CONFIG"
+install -D -o 0 -g 0 -m 755 "$LIVE_TREE/$WALLET_SCRIPT" "$L/$WALLET_SCRIPT"
+settings_log=$(signin_settings patch "$L/$CALAMARES_SETTINGS") || die "could not patch live Calamares settings"
+[[ -z $settings_log ]] || log "$settings_log"
+rm -f "$L/$OLD_WALLET_CONFIG" "$L/$OLD_WALLET_SCRIPT"
+install -D -o 0 -g 0 -m 644 "$L/usr/share/bayouos/kwalletrc.live" "$L/etc/xdg/kwalletrc"
+
+# Keep the enabled defaults in sync with bayouos-wallet-config.sh.
+WALLET_DEFAULTS=$WORK/kwalletrc.enabled
+printf '%s\n' '[Wallet]' 'Enabled=true' 'First Use=false' 'Default Wallet=kdewallet' \
+  'Close When Idle=false' 'Leave Open=true' 'Prompt on Open=false' '' \
+  '[org.freedesktop.secrets]' 'apiEnabled=true' > "$WALLET_DEFAULTS"
+for R in "$A" "$P"; do
+  [[ $R == "$P" && $P/etc -ef $A/etc ]] && continue
+  for f in xdg/kwalletrc skel/.config/kwalletrc; do
+    install -D -o 0 -g 0 -m 644 "$WALLET_DEFAULTS" "$R/etc/$f"
+  done
+  install -d -m 755 "$R/etc/bayouos" "$R/etc/pam.d"
+  printf 'password\n' > "$R/etc/bayouos/signin-mode"
+  chmod 644 "$R/etc/bayouos/signin-mode"
+  if [[ $R == "$A" ]]; then
+    ensure_kwallet_pam "$R/etc" "$A/usr/lib/pam.d"
+  else
+    ensure_kwallet_pam "$R/etc" "$A/etc/pam.d"
+  fi
+  "$A/$SIGNIN_APPLY" "$R/etc" || die "could not apply password-mode PAM settings to $R/etc"
+done
+
 step "4h ChatGPT desktop (OpenAI Arch repo, chatgpt-bin $CHATGPT_VER)"
 fetch "$CHATGPT_URL"      "$DL/$CHATGPT_PKG"
 fetch "$CHATGPT_URL.sig"  "$DL/$CHATGPT_PKG.sig"
@@ -706,7 +946,11 @@ printf '%s\n' "${LIVE_FILES[@]}" | grep -qxF "$FIN" || LIVE_FILES+=("$FIN")
 for rel in "${LIVE_FILES[@]}"; do
   [[ -n $rel ]] || continue
   if grep -qiE 'tailscale|jellyfin' <<<"$rel"; then log "skip (protected): $rel"; continue; fi
-  src=$REPO/distro/archlive/airootfs/$rel
+  [[ $rel == "$OLD_WALLET_CONFIG" || $rel == "$OLD_WALLET_SCRIPT" ]] && continue
+  src=$LIVE_TREE/$rel
+  if [[ $src == "$LIVE_TREE/$CALAMARES_SETTINGS" || $src -ef $LIVE_TREE/$CALAMARES_SETTINGS ]]; then
+    log "skip (patched in place): $rel"; continue
+  fi
   [[ -f $src ]] || { log "skip (not in repo): $rel"; continue; }
   mode=644
   [[ -x $src || $rel == *.sh ]] && mode=755
@@ -776,7 +1020,9 @@ NSFS=$(find "$MNT/iso" -name airootfs.sfs | head -n1)
 ( cd "$(dirname "$NSFS")" && sha512sum -c airootfs.sha512 ) >>"$V" 2>&1 || { vlog "FAIL airootfs.sha512"; fail=1; }
 mount -o loop,ro "$NSFS" "$MNT/live"
 mount -o loop,ro "$MNT/live/usr/local/share/bayouos/bayouos-root.sfs" "$MNT/payload"
-VA=$MNT/payload/bedrock/strata/arch
+VP=$MNT/payload
+VA=$VP/bedrock/strata/arch
+VL=$MNT/live
 vlog "BayouOS $NEW_VERSION verification $(date -u +%FT%TZ)"
 vlog "ISO sha256: $(sha256sum "$NEW_ISO" | awk '{print $1}')"
 vlog "volume id: $NEW_VOLID"
@@ -784,11 +1030,10 @@ chk_mode() { # path want
   local s; s=$(stat -c '%a %u:%g' "$1" 2>/dev/null || echo missing)
   if [[ $s == "$2" ]]; then vlog "OK   $s ${1#"$MNT"/}"; else vlog "FAIL $s (want $2) ${1#"$MNT"/}"; fail=1; fi
 }
-for root in "$VA" "$MNT/live"; do
-  for p in usr/bin/unix_chkpwd usr/sbin/unix_chkpwd; do
-    [[ -f $root/$p && ! -L $root/$p ]] && chk_mode "$root/$p" "4755 0:0"
-  done
-done
+vassert() { # label command...
+  local label=$1; shift
+  if "$@" >>"$V" 2>&1; then vlog "PASS $label"; else vlog "FAIL $label"; fail=1; fi
+}
 [[ -f $MNT/live/etc/bayouos-release-patch ]] && vlog "OK   live /etc/bayouos-release-patch" || { vlog "FAIL release-patch"; fail=1; }
 LOCALDB=$VA/var/lib/pacman/local
 if ls "$LOCALDB" | grep -qiE '^bitwarden'; then vlog "FAIL bitwarden package still installed"; fail=1; else vlog "OK   no bitwarden packages"; fi
@@ -834,6 +1079,81 @@ left=$(nologin_scan "$MNT/payload" "$VA" "$VD" "$MNT/live")
 if [[ -z $left ]]; then vlog "OK   no app logins/state in /root or /etc/skel"; else vlog "FAIL app state baked in:"; vlog "$left"; fail=1; fi
 for b in codex/codex claude/claude antigravity/antigravity cursor-agent/cursor-agent; do
   if [[ -x $VA/opt/ai-cli/$b ]]; then vlog "OK   /opt/ai-cli/$b"; else vlog "FAIL /opt/ai-cli/$b"; fail=1; fi
+done
+
+for root in "$VA" "$VP" "$VL"; do
+  [[ $root == "$VP" && -L $VP/usr ]] && continue
+  chk_mode "$root/$PIN_HELPER" "4755 0:0"
+  for f in "$WALLET_PAM" "$SIGNIN_MODULE/module.desc" "$SIGNIN_PLUGIN"; do
+    vassert "${root#"$MNT"/}/$f" test -f "$root/$f"
+  done
+  vassert "${root#"$MNT"/}/$SIGNIN_APPLY is executable" test -x "$root/$SIGNIN_APPLY"
+  vassert "${root#"$MNT"/}/$SIGNIN_APPLY syntax" sh -n "$root/$SIGNIN_APPLY"
+done
+vassert "live bayousignin module config" test -f "$VL/$SIGNIN_CONF"
+vassert "live walletconfig module config" test -f "$VL/$WALLET_CONFIG"
+chk_mode "$VL/$WALLET_SCRIPT" "755 0:0"
+vassert "live wallet-config script syntax" sh -n "$VL/$WALLET_SCRIPT"
+vassert "live Calamares sign-in and wallet sequence" signin_settings verify "$VL/$CALAMARES_SETTINGS"
+vassert "live obsolete wallet script removed" test ! -e "$VL/$OLD_WALLET_SCRIPT"
+vassert "live obsolete wallet module config removed" test ! -e "$VL/$OLD_WALLET_CONFIG"
+vassert "live wallet disabled" cmp -s "$VL/etc/xdg/kwalletrc" <(printf '[Wallet]\nEnabled=false\n')
+vassert "Arch stratum pam_kwallet5.so" test -f "$VA/usr/lib/security/pam_kwallet5.so"
+vassert "Arch stratum kwallet-pam package" compgen -G "$LOCALDB/kwallet-pam-*"
+for root in "$VA" "$VP"; do
+  [[ $root == "$VP" && $VP/etc -ef $VA/etc ]] && continue
+  for f in xdg/kwalletrc skel/.config/kwalletrc; do
+    vassert "${root#"$MNT"/}/etc/$f enabled defaults" cmp -s "$root/etc/$f" "$WALLET_DEFAULTS"
+  done
+  chk_mode "$root/etc/bayouos/signin-mode" "644 0:0"
+  vassert "${root#"$MNT"/} defaults to password mode" cmp -s "$root/etc/bayouos/signin-mode" <(printf 'password\n')
+  for svc in sddm kde; do
+    vassert "${root#"$MNT"/} $svc wallet auth" kwallet_auth_ok "$root/etc/pam.d/$svc"
+    vassert "${root#"$MNT"/} $svc wallet session auto_start" kwallet_session_ok "$root/etc/pam.d/$svc"
+  done
+done
+
+check_signin_mode() { # mode test-root
+  local mode=$1 test_root=$2 svc want
+  printf '%s\n' "$mode" > "$test_root/etc/bayouos/signin-mode" || return 1
+  "$VA/$SIGNIN_APPLY" "$test_root/etc" || return 1
+  for svc in sddm kde sudo polkit-1; do
+    want=0
+    if [[ $mode == pin || ( $mode == both && ( $svc == sddm || $svc == kde ) ) ]]; then want=1; fi
+    if grep -qs '# bayouos-signin$' "$test_root/etc/pam.d/$svc"; then
+      [[ $want == 0 ]] || continue
+      echo "$mode: unexpected BayouOS PAM rules in $svc"
+    else
+      [[ $want == 1 ]] || continue
+      echo "$mode: missing BayouOS PAM rules in $svc"
+    fi
+    return 1
+  done
+  cp -a "$test_root/etc/pam.d" "$test_root/pam.before" || return 1
+  "$VA/$SIGNIN_APPLY" "$test_root/etc" && diff -r "$test_root/pam.before" "$test_root/etc/pam.d"
+  local rc=$?
+  rm -rf "$test_root/pam.before"
+  return "$rc"
+}
+SIGNIN_TEST=$(mktemp -d "$WORK/signin-verify.XXXXXX")
+cp -a "$VA/etc" "$SIGNIN_TEST/etc"
+mkdir -p "$SIGNIN_TEST/usr/lib"
+cp -a "$VA/usr/lib/pam.d" "$SIGNIN_TEST/usr/lib/"
+for mode in password pin both password; do
+  vassert "bayouos-signin-apply $mode mode and idempotency" check_signin_mode "$mode" "$SIGNIN_TEST"
+done
+rm -rf "$SIGNIN_TEST"
+
+# Recheck the lock-screen fix on the finished images after all sign-in checks.
+for root in "$VA" "$VL"; do
+  found=0
+  for p in usr/bin/unix_chkpwd usr/sbin/unix_chkpwd; do
+    if [[ -f $root/$p && ! -L $root/$p ]]; then
+      chk_mode "$root/$p" "4755 0:0"
+      found=1
+    fi
+  done
+  vassert "${root#"$MNT"/} unix_chkpwd present" test "$found" = 1
 done
 vlog "pins: codex $CODEX_VER, claude $CLAUDE_VER, antigravity $AGY_VER, cursor-agent $CURSOR_VER"
 vlog "desktop apps: cursor $EXP_CURSOR, antigravity-ide $EXP_AGIDE, antigravity $EXP_AGAPP, chatgpt-bin $CHATGPT_VER, claude-desktop $CLAUDE_DESKTOP_VER"

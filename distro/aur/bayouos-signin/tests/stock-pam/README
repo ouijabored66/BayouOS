@@ -1,0 +1,6 @@
+Stock Arch PAM service files used by tests/run-tests.sh (taken 2026-12-09):
+  etc/sddm         sddm 0.21.0-7          /etc/pam.d/sddm
+  etc/sudo         sudo 1.9.17.p2-7       /etc/pam.d/sudo
+  vendor/kde       kscreenlocker 6.8.4-1  /usr/lib/pam.d/kde
+  vendor/polkit-1  polkit 128-1           /usr/lib/pam.d/polkit-1
+kde and polkit-1 now ship in the vendor dir (/usr/lib/pam.d), not /etc/pam.d.
