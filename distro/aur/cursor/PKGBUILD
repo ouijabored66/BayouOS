@@ -1,0 +1,58 @@
+# BayouOS local package: the official Cursor editor (Anysphere).
+#
+# Source is the official Linux x64 .deb. The download page
+# https://cursor.com/download redirects through
+#   https://api2.cursor.sh/updates/download/golden/linux-x64-deb/cursor/3.33
+# to the build-hash URL below (deb control Version 3.33.38-1796777339).
+# To bump: follow that redirect for the new minor (or take the .deb link
+# from cursor.com/download), then update pkgver, _commit and sha256sums
+# together.
+#
+# Verification: sha256 pin only. Anysphere signs its apt repository
+# (key https://downloads.cursor.com/keys/anysphere.asc), but that
+# signature covers the repo's Release/Packages index, not a standalone
+# .deb; no per-file signature is offered for the direct download.
+#
+# Note: build 3.33.38 brands its desktop entry 'Grok Build'
+# (Name=Grok Build, Exec=/usr/share/cursor/grokbuild) and also ships a
+# 'grok-build' binary + completions. Packaged as the vendor ships it.
+#
+# Dropped from the .deb: etc/apparmor.d/cursor-sandbox (Arch has no
+# AppArmor by default) and etc/sysctl.d/50-cursor.conf (every line is
+# commented out, so it is a no-op; dropped to keep /etc clean).
+# postinst parts skipped: update-alternatives (Debian-only), AppArmor
+# load, and registering Cursor's apt repo (Debian-only).
+# No logins or config are added. Added 2026-12-10.
+pkgname=cursor
+pkgver=3.33.38
+_commit=a8bfc87b85413db79ee7568771c0de26b85f5150
+pkgrel=1
+pkgdesc='Cursor AI code editor (official Linux build)'
+arch=(x86_64)
+url='https://cursor.com/download'
+license=(custom)
+depends=(alsa-lib at-spi2-core cairo libcups curl dbus expat libgbm glib2
+         gtk3 nspr nss pango systemd-libs libx11 libxcb libxcomposite
+         libxdamage libxext libxfixes libxkbcommon libxkbfile libxrandr
+         xdg-utils)
+optdepends=('vulkan-icd-loader: Vulkan rendering')
+conflicts=(cursor-bin)
+source=("cursor_${pkgver}_amd64.deb::https://downloads.cursor.com/production/${_commit}/linux/x64/deb/amd64/deb/cursor_${pkgver}_amd64.deb")
+sha256sums=('e033b435e9b7e89fb72bada31112166d2c7236bab5ff000c42ff006b7b828b23')
+noextract=("cursor_${pkgver}_amd64.deb")
+options=(!strip !debug)
+
+package() {
+  cd "$srcdir"
+  ar x "cursor_${pkgver}_amd64.deb"
+  tar -xf data.tar.xz -C "$pkgdir"
+  rm -rf "$pkgdir/etc/apparmor.d" "$pkgdir/etc/sysctl.d" "$pkgdir/usr/share/doc"
+  rmdir "$pkgdir/etc" 2>/dev/null || true
+  # postinst: /usr/bin/cursor and /usr/bin/grok-build links
+  install -dm755 "$pkgdir/usr/bin"
+  ln -sfn /usr/share/cursor/bin/cursor "$pkgdir/usr/bin/cursor"
+  ln -sfn /usr/share/cursor/bin/grok-build "$pkgdir/usr/bin/grok-build"
+  # the .deb ships chrome-sandbox 4755; keep it
+  chmod 4755 "$pkgdir/usr/share/cursor/chrome-sandbox"
+  chmod 644 "$pkgdir"/usr/share/applications/*.desktop
+}

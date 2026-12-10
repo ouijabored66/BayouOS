@@ -30,6 +30,16 @@
 #    (no signature is offered upstream).
 #  * Cursor CLI 2026.12.04-3564be9: URL + sha256 from the official
 #    https://cursor.com/install script (no signature is offered upstream).
+#  * Desktop apps cursor 3.33.38, antigravity-ide 2.10.0, antigravity 2.39.0:
+#    sha256 pins in distro/aur/*/PKGBUILD (no vendor signature for these files).
+#  * ChatGPT desktop (chatgpt-bin 26.1204.51411-1): OpenAI's Arch repo, as used
+#    by https://persistent.oaistatic.com/codex-app-prod/linux/install-arch.sh;
+#    package sha256 pinned + detached .sig verified against the repository key,
+#    fingerprint 3BFA0E4AE8B8CC16A2D9BA684A3B4A566C4660E4.
+#  * Claude desktop 18.57950.2: Anthropic's apt repo (Debian/Ubuntu only, so it
+#    goes into the Debian stratum); key fingerprint
+#    31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE, apt verifies Release.gpg ->
+#    Packages -> .deb, and the .deb sha256 is pinned here as well.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 umask 022
@@ -46,6 +56,23 @@ OP_KEY_FPR=3FEF9748469ADBE15DA7CA80AC2D62742012EA22
 EXP_1PASSWORD=8.12.48
 EXP_OPCLI=2.43.0
 EXP_GROKBOT=1.10.0
+EXP_CURSOR=3.33.38
+EXP_AGIDE=2.10.0
+EXP_AGAPP=2.39.0
+
+CHATGPT_VER=26.1204.51411-1
+CHATGPT_BASE=https://persistent.oaistatic.com/codex-app-prod/linux/arch/26.1204.51411
+CHATGPT_PKG=chatgpt-bin-${CHATGPT_VER}-x86_64.pkg.tar.zst
+CHATGPT_URL=${CHATGPT_BASE}/x86_64/${CHATGPT_PKG}
+CHATGPT_KEY_URL=${CHATGPT_BASE}/repository-signing-key.gpg
+CHATGPT_SHA256=702faa3197ea45943d8d814efc8853d5128731a242d2fae3abe5c13fa8444e6e
+CHATGPT_KEY_FPR=3BFA0E4AE8B8CC16A2D9BA684A3B4A566C4660E4
+
+CLAUDE_DESKTOP_VER=18.57950.2
+CLAUDE_DESKTOP_KEY_URL=https://downloads.claude.ai/claude-desktop/key.asc
+CLAUDE_DESKTOP_KEY_FPR=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
+CLAUDE_DESKTOP_SHA256=de426079f44620487d159b368d3129ebd6bd88d9756ef9dceb4104896dbbb8f4
+CLAUDE_DESKTOP_LIST='deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/claude-desktop-archive-keyring.asc] https://downloads.claude.ai/claude-desktop/apt/stable stable main'
 
 CODEX_VER=0.175.0
 CODEX_URL=https://github.com/openai/codex/releases/download/rust-v${CODEX_VER}/codex-x86_64-unknown-linux-musl.tar.gz
@@ -93,11 +120,14 @@ T=$WORK/iso-tree        # extracted ISO
 L=$WORK/live            # live rootfs (airootfs.sfs)
 P=$WORK/payload         # install payload (bayouos-root.sfs)
 A=$P/bedrock/strata/arch
+D=$P/bedrock/strata/debian
+MUSE_LIST=$WORK/muse-removed.txt
 DL=$WORK/dl
 MNT=$WORK/mnt
 REPORT=$OUT/pacman-Qkk-report.txt
 CHROOT_MOUNTS=()
 RESOLV_BACKUP=""
+D_RESOLV_BACKUP=""
 
 cleanup() {
   local rc=$?
@@ -110,6 +140,8 @@ cleanup() {
     mountpoint -q "$m" 2>/dev/null && umount "$m"
   done
   restore_resolv
+  restore_d_policy
+  restore_d_resolv
   [[ $rc -ne 0 ]] && log "aborted with exit code $rc (workdir kept: $WORK)"
   exit $rc
 }
@@ -156,6 +188,136 @@ chroot_down() {
 
 # run a command inside the Arch stratum with a clean environment
 inarch() { chroot "$A" /usr/bin/env -i PATH=/usr/bin:/usr/sbin HOME=/root LANG=C.UTF-8 "$@"; }
+
+# ---- Debian stratum chroot (Claude desktop)
+D_POLICY_BACKUP=""
+restore_d_policy() {
+  [[ -n $D_POLICY_BACKUP ]] || return 0
+  rm -f "$D/usr/sbin/policy-rc.d"
+  if [[ $D_POLICY_BACKUP != "<none>" ]]; then mv "$D_POLICY_BACKUP" "$D/usr/sbin/policy-rc.d"; fi
+  D_POLICY_BACKUP=""
+}
+restore_d_resolv() {
+  [[ -n $D_RESOLV_BACKUP ]] || return 0
+  rm -f "$D/etc/resolv.conf"
+  if [[ $D_RESOLV_BACKUP == "<symlink>"* ]]; then
+    ln -s "${D_RESOLV_BACKUP#<symlink>}" "$D/etc/resolv.conf"
+  elif [[ $D_RESOLV_BACKUP != "<none>" ]]; then
+    mv "$D_RESOLV_BACKUP" "$D/etc/resolv.conf"
+  fi
+  D_RESOLV_BACKUP=""
+}
+deb_up() {
+  local d
+  for d in dev proc sys run; do
+    mkdir -p "$D/$d"
+    mount --rbind "/$d" "$D/$d"
+    mount --make-rslave "$D/$d"
+    CHROOT_MOUNTS+=("$D/$d")
+  done
+  if [[ -L $D/etc/resolv.conf ]]; then
+    D_RESOLV_BACKUP="<symlink>$(readlink "$D/etc/resolv.conf")"
+  elif [[ -e $D/etc/resolv.conf ]]; then
+    D_RESOLV_BACKUP=$WORK/resolv.conf.debian.orig; cp -a "$D/etc/resolv.conf" "$D_RESOLV_BACKUP"
+  else
+    D_RESOLV_BACKUP="<none>"
+  fi
+  rm -f "$D/etc/resolv.conf"
+  cp -L /etc/resolv.conf "$D/etc/resolv.conf"
+  if [[ -e $D/usr/sbin/policy-rc.d || -L $D/usr/sbin/policy-rc.d ]]; then
+    D_POLICY_BACKUP=$WORK/policy-rc.d.orig; mv "$D/usr/sbin/policy-rc.d" "$D_POLICY_BACKUP"
+  else
+    D_POLICY_BACKUP="<none>"
+  fi
+  printf '#!/bin/sh\nexit 101\n' > "$D/usr/sbin/policy-rc.d"; chmod 755 "$D/usr/sbin/policy-rc.d"
+}
+deb_down() {
+  chroot_down          # unmounts every CHROOT_MOUNTS entry (none of A's are left at this point)
+  restore_d_policy
+  restore_d_resolv
+}
+indeb() { chroot "$D" /usr/bin/env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+          HOME=/root LANG=C.UTF-8 DEBIAN_FRONTEND=noninteractive "$@"; }
+
+# ---- Muse removal (owner-approved). Exact name patterns only:
+# ^muse$ or ^muse[-_.] (case-insensitive), muse*.service/.timer units whose
+# name is muse or muse[-_.@]..., and .desktop files whose Exec= has the word
+# 'muse' or whose Name= is exactly Muse. Never 'museum', 'gst-plugins', ...
+is_muse_name() { local n=${1,,}; [[ $n =~ ^\.?muse($|[-_.]) ]]; }
+is_muse_desktop() { # file
+  [[ -f $1 ]] || return 1
+  grep -i '^Exec=' "$1" 2>/dev/null | grep -qiw muse && return 0
+  grep -qixE 'Name=Muse' "$1" 2>/dev/null
+}
+# only follow dirs that resolve inside the root (absolute symlinks in an
+# unpacked tree would otherwise point at the host)
+in_root() { # root path
+  local r p
+  r=$(readlink -f "$1") || return 1
+  [[ -d $2 ]] || return 1
+  p=$(readlink -f "$2") || return 1
+  [[ $p == "$r" || $p == "$r"/* ]]
+}
+MUSE_NAME_DIRS=(usr/bin usr/local/bin opt etc/skel/.local/bin etc/skel/.local/share/applications
+  etc/skel/Desktop etc/skel/.config/autostart etc/xdg/autostart usr/share/applications
+  usr/local/share/applications etc/skel/.config etc/skel)
+MUSE_UNIT_DIRS=(etc/systemd/system usr/lib/systemd/system usr/lib/systemd/user etc/systemd/user
+  etc/skel/.config/systemd/user)
+MUSE_ICON_DIRS=(usr/share/icons usr/share/pixmaps)
+MUSE_HOME_SUB=(.local/bin .local/share/applications Desktop .config/autostart .config .config/systemd/user)
+# muse_scan <mode rm|list> <root...>: prints every matching path; removes it in rm mode
+muse_scan() {
+  local mode=$1; shift
+  local R dir f h dirs
+  for R in "$@"; do
+    [[ -d $R ]] || continue
+    dirs=("${MUSE_NAME_DIRS[@]}")
+    for h in "$R"/home/*/; do
+      [[ -d $h ]] || continue
+      h=${h%/}; h=${h#"$R"/}
+      dirs+=("$h")
+      for f in "${MUSE_HOME_SUB[@]}"; do dirs+=("$h/$f"); done
+    done
+    for dir in "${dirs[@]}"; do
+      in_root "$R" "$R/$dir" || continue
+      for f in "$R/$dir"/* "$R/$dir"/.[!.]*; do
+        [[ -e $f || -L $f ]] || continue
+        if is_muse_name "$(basename "$f")" || { [[ $f == *.desktop ]] && is_muse_desktop "$f"; }; then
+          echo "$f"
+          if [[ $mode == rm ]]; then rm -rf "$f"; fi
+        fi
+      done
+    done
+    for dir in "${MUSE_UNIT_DIRS[@]}"; do
+      in_root "$R" "$R/$dir" || continue
+      find "$R/$dir" -maxdepth 2 \( -type f -o -type l \) -regextype posix-extended \
+        -iregex '.*/muse([-_.@][^/]*)?\.(service|timer)' -print | while read -r f; do
+          echo "$f"; if [[ $mode == rm ]]; then rm -f "$f"; fi; done
+    done
+    for dir in "${MUSE_ICON_DIRS[@]}"; do
+      in_root "$R" "$R/$dir" || continue
+      find "$R/$dir" \( -type f -o -type l \) -iname 'muse.*' -print | while read -r f; do
+          echo "$f"; if [[ $mode == rm ]]; then rm -f "$f"; fi; done
+    done
+  done
+  return 0
+}
+
+# no logins/app state baked in: <root...>
+NOLOGIN_PATTERNS=(.cursor .config/Cursor .antigravity '.config/Antigravity*' .config/ChatGPT .config/Claude)
+nologin_scan() {
+  local R base p m
+  for R in "$@"; do
+    for base in root etc/skel; do
+      for p in "${NOLOGIN_PATTERNS[@]}"; do
+        for m in "$R/$base"/$p; do
+          if [[ -e $m || -L $m ]]; then echo "$m"; fi
+        done
+      done
+    done
+  done
+  return 0
+}
 
 # read "Compression X / Block size N / compression-level L" from unsquashfs -s
 sqfs_opts() {
@@ -259,7 +421,8 @@ for R in "$P" "$A"; do
   shopt -u nullglob nocaseglob
 done
 
-step "4d build and install 1password, 1password-cli, grok-bot"
+step "4d build and install 1password, 1password-cli, grok-bot, cursor, antigravity-ide, antigravity"
+LOCAL_PKGS=(1password-cli 1password grok-bot cursor antigravity-ide antigravity)
 inarch pacman -S --needed --noconfirm base-devel sudo
 # system uid (<1000) so the 1password PKGBUILD does not list it in POLICY_OWNERS
 inarch id bayoubuild >/dev/null 2>&1 && die "user bayoubuild already exists in the stratum"
@@ -268,7 +431,7 @@ inarch useradd -r -m -d /tmp/build/home -s /bin/bash bayoubuild
 echo 'bayoubuild ALL=(root) NOPASSWD: /usr/bin/pacman' > "$A/etc/sudoers.d/99-bayoubuild"
 chmod 440 "$A/etc/sudoers.d/99-bayoubuild"
 rm -rf "$A/tmp/build/pkgs"; mkdir -p "$A/tmp/build"
-for d in 1password 1password-cli grok-bot; do
+for d in "${LOCAL_PKGS[@]}"; do
   [[ -f $REPO/distro/aur/$d/PKGBUILD ]] || die "missing $REPO/distro/aur/$d"
   cp -a "$REPO/distro/aur/$d" "$A/tmp/build/$d"
 done
@@ -282,7 +445,7 @@ asbuild gpg --batch --with-colons --fingerprint | grep -q "^fpr:::::::::${OP_KEY
   || die "1Password key fingerprint mismatch"
 log "1Password signing key fingerprint OK: $OP_KEY_FPR"
 BUILT=()
-for d in 1password-cli 1password grok-bot; do
+for d in "${LOCAL_PKGS[@]}"; do
   log "makepkg $d"
   chroot "$A" /usr/bin/env -i PATH=/usr/bin:/usr/sbin HOME=/tmp/build/home LANG=C.UTF-8 \
     /bin/sh -c "cd /tmp/build/$d && PKGDEST=/tmp/build/out exec setpriv --reuid=bayoubuild --regid=bayoubuild --init-groups makepkg -s --noconfirm --cleanbuild" \
@@ -291,7 +454,7 @@ done
 shopt -s nullglob
 for f in "$A"/tmp/build/out/*.pkg.tar.*; do [[ $f == *.sig ]] || BUILT+=("/tmp/build/out/$(basename "$f")"); done
 shopt -u nullglob
-[[ ${#BUILT[@]} -ge 3 ]] || die "expected 3 built packages, got ${#BUILT[@]}"
+[[ ${#BUILT[@]} -ge ${#LOCAL_PKGS[@]} ]] || die "expected ${#LOCAL_PKGS[@]} built packages, got ${#BUILT[@]}"
 inarch pacman -U --noconfirm "${BUILT[@]}"
 while read -r name want; do
   got=$(inarch pacman -Q "$name" | awk '{print $2}')
@@ -299,7 +462,10 @@ while read -r name want; do
   log "installed $name $got"
 done <<<"1password $EXP_1PASSWORD
 1password-cli $EXP_OPCLI
-grok-bot $EXP_GROKBOT"
+grok-bot $EXP_GROKBOT
+cursor $EXP_CURSOR
+antigravity-ide $EXP_AGIDE
+antigravity $EXP_AGAPP"
 POL=$A/usr/share/polkit-1/actions/com.1password.1Password.policy
 if [[ -f $POL ]]; then
   if grep -q bayoubuild "$POL" || grep -qE '<annotate key="org.freedesktop.policykit.owner">[[:space:]]*</annotate>' "$POL"; then
@@ -431,6 +597,60 @@ for R in "$A" "$P"; do
   done
 done
 
+step "4h ChatGPT desktop (OpenAI Arch repo, chatgpt-bin $CHATGPT_VER)"
+fetch "$CHATGPT_URL"      "$DL/$CHATGPT_PKG"
+fetch "$CHATGPT_URL.sig"  "$DL/$CHATGPT_PKG.sig"
+fetch "$CHATGPT_KEY_URL"  "$DL/openai-repository-signing-key.gpg"
+check_sum sha256 "$CHATGPT_SHA256" "$DL/$CHATGPT_PKG"
+fprs=$(gpg --batch --show-keys --with-colons "$DL/openai-repository-signing-key.gpg" | awk -F: '$1=="fpr"{print $10}')
+grep -qxF "$CHATGPT_KEY_FPR" <<<"$fprs" || die "OpenAI repository key fingerprint mismatch (got: $fprs)"
+GH=$(mktemp -d "$WORK/gnupg.XXXXXX"); chmod 700 "$GH"
+gpg --homedir "$GH" --batch --quiet --import "$DL/openai-repository-signing-key.gpg"
+gpg --homedir "$GH" --batch --status-fd 1 --verify "$DL/$CHATGPT_PKG.sig" "$DL/$CHATGPT_PKG" 2>/dev/null \
+  | grep -qE "^\[GNUPG:\] VALIDSIG (.* )?${CHATGPT_KEY_FPR}( |$)" \
+  || die "chatgpt-bin signature invalid"
+rm -rf "$GH"
+log "chatgpt-bin sha256 + signature OK (key $CHATGPT_KEY_FPR)"
+mkdir -p "$A/tmp/chatgpt"
+cp "$DL/$CHATGPT_PKG" "$DL/$CHATGPT_PKG.sig" "$DL/openai-repository-signing-key.gpg" "$A/tmp/chatgpt/"
+inarch pacman-key --add /tmp/chatgpt/openai-repository-signing-key.gpg
+inarch pacman-key --lsign-key "$CHATGPT_KEY_FPR"
+inarch pacman -U --noconfirm "/tmp/chatgpt/$CHATGPT_PKG"
+rm -rf "$A/tmp/chatgpt"
+got=$(inarch pacman -Q chatgpt-bin | awk '{print $2}')
+[[ $got == "$CHATGPT_VER" ]] || die "chatgpt-bin version $got != $CHATGPT_VER"
+log "installed chatgpt-bin $got"
+# register OpenAI's repo for updates exactly as install-arch.sh does
+# (no -Sy here: the first normal 'pacman -Syu' on the installed system syncs it)
+cat > "$A/etc/pacman.d/openai-chatgpt.conf" <<'EOF'
+### THIS FILE IS AUTOMATICALLY CONFIGURED ###
+# Remove it and its Include line to opt out of automatic package updates.
+[openai-chatgpt]
+SigLevel = Required DatabaseRequired TrustedOnly
+Server = https://persistent.oaistatic.com/codex-app-prod/linux/arch/$arch
+EOF
+chown 0:0 "$A/etc/pacman.d/openai-chatgpt.conf"; chmod 644 "$A/etc/pacman.d/openai-chatgpt.conf"
+if ! grep -qxF 'Include = /etc/pacman.d/openai-chatgpt.conf' "$A/etc/pacman.conf"; then
+  printf '\n%s\n' 'Include = /etc/pacman.d/openai-chatgpt.conf' >> "$A/etc/pacman.conf"
+fi
+log "registered [openai-chatgpt] repo in the Arch stratum"
+
+step "4m remove Muse (Chromium web-app launcher from 19.8; owner-approved)"
+: > "$MUSE_LIST"
+mapfile -t MUSE_PKGS < <(inarch pacman -Qq | grep -iE '^muse($|[-_.])' || true)
+for pkg in "${MUSE_PKGS[@]}"; do
+  [[ -n $pkg ]] || continue
+  inarch pacman -Rns --noconfirm "$pkg"
+  echo "pacman -Rns $pkg (Arch stratum)" >> "$MUSE_LIST"; log "removed package $pkg"
+done
+while read -r f; do
+  [[ -n $f ]] || continue
+  echo "${f#"$WORK"/}" >> "$MUSE_LIST"; log "deleted ${f#"$WORK"/}"
+done < <(muse_scan rm "$P" "$A" "$D" "$L")
+left=$(muse_scan list "$P" "$A" "$D" "$L")
+[[ -z $left ]] || die "Muse leftovers: $left"
+log "Muse removal: $(wc -l < "$MUSE_LIST") item(s) removed"
+
 step "4g clean the chroot"
 rm -f "$A/etc/sudoers.d/99-bayoubuild"
 inarch userdel -r bayoubuild 2>/dev/null || inarch userdel bayoubuild
@@ -440,6 +660,34 @@ rm -rf "$A"/var/cache/pacman/pkg/*
 chroot_down
 leftover=$(awk -F: '$1=="bayoubuild"' "$A/etc/passwd" "$A/etc/group" "$A/etc/shadow" 2>/dev/null || true)
 [[ -z $leftover && ! -e $A/etc/sudoers.d/99-bayoubuild ]] || die "bayoubuild still present"
+
+step "4i Claude desktop $CLAUDE_DESKTOP_VER in the Debian stratum (apt)"
+[[ -x $D/usr/bin/apt-get && -d $D/var/lib/dpkg ]] || die "Debian stratum not found at $D"
+fetch "$CLAUDE_DESKTOP_KEY_URL" "$DL/claude-desktop-key.asc"
+fprs=$(gpg --batch --show-keys --with-colons "$DL/claude-desktop-key.asc" | awk -F: '$1=="fpr"{print $10}')
+grep -qxF "$CLAUDE_DESKTOP_KEY_FPR" <<<"$fprs" || die "Claude desktop key fingerprint mismatch (got: $fprs)"
+log "Claude desktop apt key fingerprint OK: $CLAUDE_DESKTOP_KEY_FPR"
+install -D -o 0 -g 0 -m 644 "$DL/claude-desktop-key.asc" "$D/usr/share/keyrings/claude-desktop-archive-keyring.asc"
+install -d -m 755 "$D/etc/apt/sources.list.d"
+printf '%s\n' "$CLAUDE_DESKTOP_LIST" > "$D/etc/apt/sources.list.d/claude-desktop.list"
+chown 0:0 "$D/etc/apt/sources.list.d/claude-desktop.list"; chmod 644 "$D/etc/apt/sources.list.d/claude-desktop.list"
+deb_up
+indeb apt-get update
+# Recommends (QEMU/OVMF etc. for Cowork) are skipped to save space.
+indeb apt-get install -y --no-install-recommends --download-only "claude-desktop=$CLAUDE_DESKTOP_VER"
+CD_DEB=$D/var/cache/apt/archives/claude-desktop_${CLAUDE_DESKTOP_VER}_amd64.deb
+[[ -f $CD_DEB ]] || die "apt did not download $CD_DEB"
+check_sum sha256 "$CLAUDE_DESKTOP_SHA256" "$CD_DEB"
+indeb apt-get install -y --no-install-recommends "claude-desktop=$CLAUDE_DESKTOP_VER"
+got=$(indeb dpkg-query -W -f='${Version}' claude-desktop)
+[[ $got == "$CLAUDE_DESKTOP_VER" ]] || die "claude-desktop version $got != $CLAUDE_DESKTOP_VER"
+log "installed claude-desktop $got (Debian stratum)"
+indeb apt-get clean
+deb_down
+
+left=$(nologin_scan "$A" "$P" "$D" "$L")
+[[ -z $left ]] || die "app state/logins found in the image: $left"
+log "no app logins/state under /root or /etc/skel"
 
 # ================================================================ STEP 5
 step "5 live rootfs fixes"
@@ -547,13 +795,48 @@ if ls "$LOCALDB" | grep -qiE '^bitwarden'; then vlog "FAIL bitwarden package sti
 for f in usr/bin/bw usr/bin/bitwarden-desktop opt/Bitwarden; do
   for root in "$VA" "$MNT/payload"; do [[ -e $root/$f ]] && { vlog "FAIL leftover $root/$f"; fail=1; }; done
 done
-for pv in "1password-$EXP_1PASSWORD" "1password-cli-$EXP_OPCLI" "grok-bot-$EXP_GROKBOT"; do
+for pv in "1password-$EXP_1PASSWORD" "1password-cli-$EXP_OPCLI" "grok-bot-$EXP_GROKBOT" \
+          "cursor-$EXP_CURSOR" "antigravity-ide-$EXP_AGIDE" "antigravity-$EXP_AGAPP"; do
   if compgen -G "$LOCALDB/$pv-*" >/dev/null; then vlog "OK   $(basename "$(compgen -G "$LOCALDB/$pv-*" | head -n1)")"; else vlog "FAIL $pv not installed"; fail=1; fi
 done
+if [[ -d $LOCALDB/chatgpt-bin-$CHATGPT_VER ]]; then vlog "OK   chatgpt-bin-$CHATGPT_VER"; else vlog "FAIL chatgpt-bin $CHATGPT_VER not installed"; fail=1; fi
+if grep -qxF 'Include = /etc/pacman.d/openai-chatgpt.conf' "$VA/etc/pacman.conf" && [[ -f $VA/etc/pacman.d/openai-chatgpt.conf ]]; then
+  vlog "OK   [openai-chatgpt] repo registered"
+else vlog "FAIL [openai-chatgpt] repo not registered"; fail=1; fi
+VD=$MNT/payload/bedrock/strata/debian
+cdv=$(awk -v RS= '/(^|\n)Package: claude-desktop\n/ && /\nStatus: install ok installed/' "$VD/var/lib/dpkg/status" 2>/dev/null \
+      | sed -n 's/^Version: //p' | head -n1)
+if [[ $cdv == "$CLAUDE_DESKTOP_VER" ]]; then vlog "OK   claude-desktop $cdv (Debian stratum)"; else vlog "FAIL claude-desktop '$cdv' != $CLAUDE_DESKTOP_VER"; fail=1; fi
+[[ -f $VD/etc/apt/sources.list.d/claude-desktop.list && -f $VD/usr/share/keyrings/claude-desktop-archive-keyring.asc ]] \
+  && vlog "OK   claude-desktop apt source + keyring" || { vlog "FAIL claude-desktop apt source/keyring missing"; fail=1; }
+desk_ok() { # label root glob...
+  local label=$1 root=$2 g m; shift 2
+  for g in "$@"; do
+    for m in "$root"/usr/share/applications/$g; do
+      if [[ -f $m ]]; then vlog "OK   $label desktop entry ${m#"$MNT"/}"; return 0; fi
+    done
+  done
+  vlog "FAIL no .desktop for $label"; fail=1
+}
+shopt -s nocaseglob
+desk_ok cursor          "$VA" cursor.desktop
+desk_ok antigravity-ide "$VA" antigravity-ide.desktop
+desk_ok antigravity     "$VA" antigravity.desktop
+desk_ok chatgpt         "$VA" '*chatgpt*.desktop'
+desk_ok claude-desktop  "$VD" '*claude*.desktop'
+shopt -u nocaseglob
+vlog "--- Muse removed during patching ---"
+if [[ -s $MUSE_LIST ]]; then tee -a "$V" < "$MUSE_LIST"; else vlog "(nothing matched)"; fi
+left=$(muse_scan list "$MNT/payload" "$VA" "$VD" "$MNT/live")
+if [[ -z $left ]]; then vlog "OK   no Muse left"; else vlog "FAIL Muse leftovers:"; vlog "$left"; fail=1; fi
+if ls "$LOCALDB" | grep -qiE '^muse($|[-_.])'; then vlog "FAIL muse package still installed"; fail=1; fi
+left=$(nologin_scan "$MNT/payload" "$VA" "$VD" "$MNT/live")
+if [[ -z $left ]]; then vlog "OK   no app logins/state in /root or /etc/skel"; else vlog "FAIL app state baked in:"; vlog "$left"; fail=1; fi
 for b in codex/codex claude/claude antigravity/antigravity cursor-agent/cursor-agent; do
   if [[ -x $VA/opt/ai-cli/$b ]]; then vlog "OK   /opt/ai-cli/$b"; else vlog "FAIL /opt/ai-cli/$b"; fail=1; fi
 done
 vlog "pins: codex $CODEX_VER, claude $CLAUDE_VER, antigravity $AGY_VER, cursor-agent $CURSOR_VER"
+vlog "desktop apps: cursor $EXP_CURSOR, antigravity-ide $EXP_AGIDE, antigravity $EXP_AGAPP, chatgpt-bin $CHATGPT_VER, claude-desktop $CLAUDE_DESKTOP_VER"
 umount "$MNT/payload"; umount "$MNT/live"; umount "$MNT/iso"
 [[ $fail == 0 ]] || die "verification failed, see $V"
 vlog "RESULT: PASS"

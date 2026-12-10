@@ -58,8 +58,22 @@ the script, and a trap unmounts everything it mounted.
    - repairs the setuid bits
    - installs the four AI CLIs in `/opt/ai-cli` and checks their versions with
      a throwaway HOME
+   - also builds and installs the desktop apps cursor 3.33.38,
+     antigravity-ide 2.10.0 and antigravity 2.39.0 the same way (sha256 pins
+     only; the vendors offer no signature for these files)
+   - installs ChatGPT desktop (`chatgpt-bin` 26.1204.51411-1, a preview, about
+     1.6 GB installed) from OpenAI's Arch repo. It checks the sha256 pin, the
+     key fingerprint and the detached signature on the host, then runs
+     `pacman-key --add/--lsign-key` and `pacman -U` in the chroot. It
+     registers `[openai-chatgpt]` for updates without running `-Syu`.
+   - removes Muse (see CHANGES.md) and records every removed path
    - cleans up the build user, its sudoers entry, the build dir and the pacman
      cache, and restores resolv.conf
+   - installs Claude Desktop (`claude-desktop` 18.57950.2, beta,
+     Debian/Ubuntu only) with apt in a chroot of the **Debian stratum**. The
+     chroot uses a temporary `policy-rc.d`. It checks the key fingerprint and
+     the .deb sha256, and skips recommends. Cowork needs
+     qemu/ovmf/virtiofsd and `kvm` group membership, which are not installed.
 5. Changes the live rootfs: sets `unix_chkpwd` to 4755, copies the branch's
    installer files, and writes `/etc/bayouos-release-patch`.
 6. Re-squashes both images with their original options. Regenerates
@@ -69,6 +83,9 @@ the script, and a trap unmounts everything it mounted.
    so keep that file in place. Checks that the volume id and the El Torito boot
    table match the original.
 8. Loop-mounts the new ISO and checks it. The results go to `outdir/VERIFY.txt`.
+   This covers the versions and `.desktop` entries of every desktop app, the
+   list of removed Muse paths with a check that none remain, and a check that
+   no app logins or state exist under `/root` or `/etc/skel`.
 9. Splits the ISO into 1,950,000,000-byte parts (`bayouos-19.8.1.iso.part-aa`,
    `-ab`, …) and writes `SHA256SUMS` for the ISO and every part.
 
@@ -88,4 +105,8 @@ Outputs in `outdir`:
   with BayouOS releases.
 - No logins, tokens or config for the AI CLIs are added to the image. The
   script fails if anything appears under `/root` or `/etc/skel`.
+- Desktop apps: see the table in CHANGES.md for each app's version, source and
+  verification. Cursor and both Antigravity apps are protected by sha256 pins
+  only. ChatGPT is signature-verified. Claude Desktop goes through apt's
+  signed-repo chain and is also sha256-pinned.
 - Downloads are cached in `workdir/dl` and re-verified on every run.
