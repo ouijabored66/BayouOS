@@ -1,0 +1,8 @@
+#!/bin/sh
+# Wait while any Grok Bot instance is running, then launch the newest one.
+# --password-store=kwallet6 makes Electron/OSCrypt use KWallet so the
+# session and machine identity can persist across restarts.
+while pgrep -u "$(id -u)" -x grok-bot >/dev/null; do sleep 10; done
+bin=$(ls -d "$HOME"/Applications/Grok\ Bot\ */grok-bot 2>/dev/null | sort -V | tail -1)
+[ -x "$bin" ] || bin=$(command -v grok-bot)
+exec "$bin" --password-store=kwallet6 --

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Grok Build
+Exec=/opt/grok-build-desktop/squashfs-root/AppRun %F
+Icon=grok-build
+StartupWMClass=Cursor
+Categories=Development;IDE;

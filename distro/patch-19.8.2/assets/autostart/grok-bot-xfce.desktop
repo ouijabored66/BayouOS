@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Grok Bot (XFCE)
+Exec=/usr/local/bin/grok-bot-keepalive
+OnlyShowIn=XFCE;
+X-GNOME-Autostart-enabled=true

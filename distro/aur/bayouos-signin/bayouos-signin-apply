@@ -9,7 +9,7 @@
 #             pin|both: PIN fast path at the top of auth (jumps to the
 #             unchanged password stack on PIN failure) + wallet-key module
 #             before the password path's pam_kwallet5 auth line.
-#   kde       pin|both: PIN line at the top of auth (lock screen).
+#   kde and xfce4-screensaver: PIN line at the top of auth in pin|both.
 #   sudo, polkit-1   pin only: PIN line at the top of auth.
 # pam_unix password login is never removed. Originals are saved once as
 # <file>.bayouos-orig. A service file missing from <etc-dir>/pam.d but
@@ -148,9 +148,12 @@ if have sddm 1; then
   commit "$PAMD/sddm" "$t"
 fi
 
-# kde (pin|both), sudo + polkit-1 (pin)
-for svc in kde sudo polkit-1; do
-  case $svc in kde) want=$pinish ;; *) want=$admin ;; esac
+# Lock screens (pin|both), sudo + polkit-1 (pin)
+for svc in kde xfce4-screensaver sudo polkit-1; do
+  if [ "$svc" = xfce4-screensaver ] && [ ! -f "$PAMD/$svc" ] && [ ! -f "$VENDOR/$svc" ]; then
+    continue
+  fi
+  case $svc in kde|xfce4-screensaver) want=$pinish ;; *) want=$admin ;; esac
   have "$svc" "$want" || continue
   t=$(new)
   if [ "$want" = 1 ]; then

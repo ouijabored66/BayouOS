@@ -14,7 +14,7 @@
 # system needs the helper, the PAM module and the apply script.
 pkgname=bayouos-signin
 pkgver=1.0
-pkgrel=1
+pkgrel=2
 pkgdesc='BayouOS PIN / password sign-in (PAM helper, KWallet key module, Calamares page)'
 arch=(x86_64)
 url='https://bayouos.local'
@@ -35,21 +35,21 @@ sha256sums=('ca2697ecc02e0719e34b4bc5849f580db0f3487f3924f64337de263dac2bf3bb'
             '6132164f579d67fe3f5fa88e338fe9b6bba71c7dd81d269359d5b3208e0a6165'
             '652185eee3161acdb0ac1defeb647d3a7ed6f9d90ce1aa93d9ab76f56ac5c9e0'
             '37fe0d81f79dc2729383c85045221f93bebb45b01ef7ca537e909b24630026f6'
-            'c6e3ec8b3eba0606e4129ed5b5faa8a9543901ed3f94f39fe6c90f69e1c6babe'
+            '5b4ad2c482e972032998c265697e980f9679e089c10bc6530a38554ea37e988c'
             '26ba17116fcef25dbde78891f2cbf88533a64b8e986062e3fb998e7c5eb3d9ef'
             '6049db85be9f371726e2131afac2690cc1d7c33fe543113ec8dbe77ff16ca9b3')
 
 _tree() {
   rm -rf "$srcdir/tree"
   mkdir -p "$srcdir/tree"
-  cd "$srcdir"
+  cd "$srcdir" || return 1
   cp -L Makefile pinhash.h pinhash.c bayouos-pin-chkpwd.c pam_bayouos_wallet.c tree/
   cp -r "$startdir/calamares-module" tree/
 }
 
 build() {
   _tree
-  cd "$srcdir/tree"
+  cd "$srcdir/tree" || return 1
   # The Makefile pins -D_FORTIFY_SOURCE=2; drop makepkg's own to avoid a redefinition.
   CFLAGS="${CFLAGS//-Wp,-D_FORTIFY_SOURCE=[0-9]/}" make
   cmake -S calamares-module -B build -G Ninja \
@@ -58,7 +58,7 @@ build() {
 }
 
 package() {
-  cd "$srcdir/tree"
+  cd "$srcdir/tree" || return 1
   install -Dm755 bayouos-pin-chkpwd "$pkgdir/usr/lib/bayouos/bayouos-pin-chkpwd"
   chmod 4755 "$pkgdir/usr/lib/bayouos/bayouos-pin-chkpwd"
   install -Dm755 pam_bayouos_wallet.so "$pkgdir/usr/lib/security/pam_bayouos_wallet.so"
