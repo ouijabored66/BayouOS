@@ -118,32 +118,11 @@ step() { printf '\n===== [patch-19.8.3] STEP %s =====\n' "$*"; }
 log()  { printf '[patch-19.8.3] %s\n' "$*"; }
 die()  { printf '[patch-19.8.3] FATAL: %s\n' "$*" >&2; exit 1; }
 
-[[ $# -eq 3 ]] || die "usage: $0 <orig.iso> <workdir> <outdir>"
-[[ $EUID -eq 0 ]] || die "must run as root"
-[[ $(uname -m) == x86_64 ]] || die "x86_64 host required"
+SCRIPT_DIR=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+# shellcheck source=clean-workdir.sh
+source "$SCRIPT_DIR/clean-workdir.sh"
 
-SCRIPT_DIR=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
-REPO=$(cd "$SCRIPT_DIR/../.." && pwd)
-ORIG_ISO=$(readlink -f "$1")
-mkdir -p "$2" "$3"
-WORK=$(readlink -f "$2")
-OUT=$(readlink -f "$3")
-
-for t in unsquashfs mksquashfs xorriso bsdtar gzip zstd curl gpg sha256sum sha512sum split mount mountpoint umount chroot timeout python3; do
-  command -v "$t" >/dev/null || die "missing host tool: $t"
-done
-
-T=$WORK/iso-tree        # extracted ISO
-L=$WORK/live            # live rootfs (airootfs.sfs)
-P=$WORK/payload         # install payload (bayouos-root.sfs)
-A=$P/bedrock/strata/arch
-D=$P/bedrock/strata/debian
-MUSE_LIST=$WORK/muse-removed.txt
-DL=$WORK/dl
-MNT=$WORK/mnt
-REPORT=$OUT/pacman-Qkk-report.txt
 CHROOT_MOUNTS=()
-RESOLV_ROOT=$A
 RESOLV_BACKUP=""
 D_RESOLV_BACKUP=""
 
@@ -162,23 +141,13 @@ cleanup() {
   trap - EXIT
   trap '' INT TERM
   set +e
-  kill_chroot_procs
-  for ((i=${#CHROOT_MOUNTS[@]}-1; i>=0; i--)); do
-    umount -R "${CHROOT_MOUNTS[i]}" 2>/dev/null || umount -l "${CHROOT_MOUNTS[i]}" 2>/dev/null
-  done
-  CHROOT_MOUNTS=()
-  for m in "$MNT/payload" "$MNT/live" "$MNT/iso"; do
-    mountpoint -q "$m" 2>/dev/null && umount "$m"
-  done
+  unmount_work || rc=1
   restore_resolv
   restore_d_policy
   restore_d_resolv
   [[ $rc -ne 0 ]] && log "aborted with exit code $rc (workdir kept: $WORK)"
   exit $rc
 }
-trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
 
 restore_resolv() {
   [[ -n $RESOLV_BACKUP ]] || return 0
@@ -193,12 +162,15 @@ restore_resolv() {
 
 mount_chroot() {
   local root=$1 d
+  [[ $root == "${WORK:?}"/* && $(realpath -e -- "$root") == "$root" ]] || die "unsafe chroot: $root"
   # CheckSpace needs the root filesystem in the chroot's /proc/self/mounts.
   if ! mountpoint -q "$root"; then
     mount --bind "$root" "$root"
     CHROOT_MOUNTS+=("$root")
   fi
+  mount --make-private "$root"
   for d in dev proc sys run; do
+    [[ ! -L $root/$d ]] || die "unsafe bind target: $root/$d"
     mkdir -p "$root/$d"
     mount --rbind "/$d" "$root/$d"
     CHROOT_MOUNTS+=("$root/$d")
@@ -220,13 +192,20 @@ chroot_up() {
   cp -L /etc/resolv.conf "$RESOLV_ROOT/etc/resolv.conf"
 }
 
-chroot_down() {
-  local i
+unmount_work() {
+  local i m
   kill_chroot_procs
   for ((i=${#CHROOT_MOUNTS[@]}-1; i>=0; i--)); do
-    umount -R "${CHROOT_MOUNTS[i]}"
+    m=${CHROOT_MOUNTS[i]}
+    [[ $m == "${WORK:?}"/* ]] || return 1
+    umount -R -c -- "$m" 2>/dev/null || umount -R -l -c -- "$m" 2>/dev/null || true
   done
   CHROOT_MOUNTS=()
+  sweep_mounts "$WORK"
+}
+
+chroot_down() {
+  unmount_work
   restore_resolv
 }
 
@@ -274,6 +253,49 @@ deb_down() {
   restore_d_policy
   restore_d_resolv
 }
+
+# Allow namespace tests to source the real mount and cleanup functions.
+[[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
+
+[[ $# -eq 3 ]] || die "usage: $0 <orig.iso> <workdir> <outdir>"
+[[ $EUID -eq 0 ]] || die "must run as root"
+[[ $(uname -m) == x86_64 ]] || die "x86_64 host required"
+
+# Re-exec in a private (slave) mount namespace: no mount made below propagates
+# to the host or Bedrock strata, and the kernel drops them when we exit, even
+# on SIGKILL. The cleanup trap and sweep_mounts stay as a second layer.
+if [[ ${BAYOU_PATCH_NS:-} != 1 ]]; then
+  command -v unshare >/dev/null || die "missing host tool: unshare"
+  export BAYOU_PATCH_NS=1
+  exec unshare --mount --propagation slave -- "$BASH" "$(readlink -f "${BASH_SOURCE[0]}")" "$@"
+fi
+
+REPO=$(cd "$SCRIPT_DIR/../.." && pwd)
+ORIG_ISO=$(readlink -f "$1")
+mkdir -p "$2" "$3"
+WORK=$(readlink -f "$2")
+OUT=$(readlink -f "$3")
+
+for t in unsquashfs mksquashfs xorriso bsdtar gzip zstd curl gpg sha256sum sha512sum split mount mountpoint umount chroot timeout python3; do
+  command -v "$t" >/dev/null || die "missing host tool: $t"
+done
+
+T=$WORK/iso-tree        # extracted ISO
+L=$WORK/live            # live rootfs (airootfs.sfs)
+P=$WORK/payload         # install payload (bayouos-root.sfs)
+A=$P/bedrock/strata/arch
+D=$P/bedrock/strata/debian
+MUSE_LIST=$WORK/muse-removed.txt
+DL=$WORK/dl
+MNT=$WORK/mnt
+REPORT=$OUT/pacman-Qkk-report.txt
+RESOLV_ROOT=$A
+[[ $WORK != / ]] || die "invalid workdir"
+[[ ! -e $T && ! -e $L && ! -e $P && ! -e $MNT && ! -L $MNT ]] || die "workdir not clean (iso-tree/live/payload/mnt exist); use a fresh workdir"
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 indeb() { chroot "$D" /usr/bin/env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
           HOME=/root LANG=C.UTF-8 DEBIAN_FRONTEND=noninteractive "$@"; }
 
@@ -329,7 +351,7 @@ muse_scan() {
         case ${f,,} in *tailscale*|*jellyfin*|*muse-for-linux*) continue ;; esac
         if is_muse_name "$(basename "$f")" || { [[ $f == *.desktop ]] && is_muse_desktop "$f"; }; then
           echo "$f"
-          if [[ $mode == rm ]]; then rm -rf "$f"; fi
+          if [[ $mode == rm ]]; then rm -rf --one-file-system -- "$f"; fi
         fi
       done
     done
@@ -558,12 +580,26 @@ PROFILE=usr/local/bin/bayouos-profile-select
 PROFILE_UNIT=etc/systemd/system/bayouos-profile-select.service
 DM_LINK=etc/systemd/system/display-manager.service
 
+pac_install() {
+  local cache=$A/var/cache/pacman/pkg targets name file url
+  local -a args=("$@" --needed --noconfirm)
+  inarch pacman "${args[@]}" -w || true
+  targets=$(inarch pacman "${args[@]}" -p --print-format '%n %f')
+  while read -r name file; do
+    [[ -n $name && ! -s $cache/$file ]] || continue
+    url=https://archive.archlinux.org/packages/${name:0:1}/$name/$file
+    fetch "$url" "$cache/$file"
+    fetch "$url.sig" "$cache/$file.sig"
+  done <<< "$targets"
+  inarch pacman "${args[@]}"
+}
+
 install_xfce() { # mounted Arch stratum
   local root=$1
-  chroot "$root" /usr/bin/env -i HOME=/root PATH=/usr/bin:/usr/sbin LANG=C \
-    pacman -S --needed --noconfirm "${XFCE_PKGS[@]}" \
-    || die "pacman -S failed for XFCE packages in $root (sync db may lack these packages; refusing -Sy partial upgrade)"
-  chroot "$root" /usr/bin/pacman -Q "${XFCE_PKGS[@]}"
+  # Refresh once, then include the full upgrade in the first install.
+  inarch pacman -Sy --noconfirm
+  pac_install -Su "${XFCE_PKGS[@]}"
+  inarch pacman -Q "${XFCE_PKGS[@]}"
   [[ -s $root/usr/share/xsessions/xfce.desktop ]] || die "missing XFCE X11 session in $root"
 }
 
@@ -656,7 +692,6 @@ if [[ ${SKIP_FREE_CHECK:-0} != 1 ]]; then
   check_space "$WORK" 90
   check_space "$OUT" 40
 fi
-[[ ! -e $T && ! -e $L && ! -e $P ]] || die "workdir not clean (iso-tree/live/payload exist); use a fresh workdir"
 mkdir -p "$DL" "$MNT"/{iso,live,payload}
 
 # ================================================================ STEP 2
@@ -703,7 +738,7 @@ if [[ -x $A/usr/bin/flatpak ]] && inarch flatpak info --system com.bitwarden.des
 fi
 for R in "$P" "$A"; do
   for f in usr/bin/bw usr/bin/bitwarden-desktop opt/Bitwarden; do
-    [[ -e $R/$f || -L $R/$f ]] && { rm -rf "${R:?}/$f"; log "deleted ${R#"$WORK"/}/$f"; }
+    [[ -e $R/$f || -L $R/$f ]] && { rm -rf --one-file-system -- "${R:?}/$f"; log "deleted ${R#"$WORK"/}/$f"; }
   done
   shopt -s nullglob nocaseglob
   for f in "$R"/usr/share/applications/bitwarden*.desktop "$R"/usr/share/applications/com.bitwarden*.desktop \
@@ -723,14 +758,14 @@ fi
 
 step "4d build and install local packages"
 LOCAL_PKGS=(1password-cli 1password grok-bot cursor antigravity-ide antigravity bayouos-signin)
-inarch pacman -S --needed --noconfirm base-devel sudo
+pac_install -S base-devel sudo
 # system uid (<1000) so the 1password PKGBUILD does not list it in POLICY_OWNERS
 inarch id bayoubuild >/dev/null 2>&1 && die "user bayoubuild already exists in the stratum"
 inarch useradd -r -m -d /tmp/build/home -s /bin/bash bayoubuild
 # temporary: lets makepkg -s install deps via pacman (removed in step 4g)
 echo 'bayoubuild ALL=(root) NOPASSWD: /usr/bin/pacman' > "$A/etc/sudoers.d/99-bayoubuild"
 chmod 440 "$A/etc/sudoers.d/99-bayoubuild"
-rm -rf "$A/tmp/build/pkgs"; mkdir -p "$A/tmp/build"
+rm -rf --one-file-system -- "$A/tmp/build/pkgs"; mkdir -p "$A/tmp/build"
 for d in "${LOCAL_PKGS[@]}"; do
   [[ -f $REPO/distro/aur/$d/PKGBUILD ]] || die "missing $REPO/distro/aur/$d"
   cp -a "$REPO/distro/aur/$d" "$A/tmp/build/$d"
@@ -742,7 +777,7 @@ if ! inarch pacman -Q calamares >/dev/null 2>&1; then
   calamares_src=$REPO/distro/aur/calamares
   cp -a "$calamares_src/calamares" "$A/tmp/build/calamares"
   cp "$calamares_src"/upstream/calamares-*.tar.gz "$A/tmp/build/calamares/"
-  inarch pacman -S --needed --noconfirm cmake
+  pac_install -S cmake
 fi
 fetch "$OP_KEY_URL" "$DL/1password.asc"
 cp "$DL/1password.asc" "$A/tmp/build/1password.asc"
@@ -837,12 +872,12 @@ gpg --homedir "$GH" --batch --with-colons --fingerprint | grep -q "^fpr:::::::::
   || die "Claude Code key fingerprint mismatch"
 gpg --homedir "$GH" --batch --status-fd 1 --verify "$DL/claude-manifest.json.sig" "$DL/claude-manifest.json" 2>/dev/null \
   | grep -q "^\[GNUPG:\] VALIDSIG ${CLAUDE_KEY_FPR} " || die "Claude manifest signature invalid"
-rm -rf "$GH"
+rm -rf --one-file-system -- "$GH"
 MANI_SUM=$(tr -d ' \n\t' < "$DL/claude-manifest.json" | grep -oE '"linux-x64":\{[^}]*\}' | grep -oE '"checksum":"[0-9a-f]{64}"' | grep -oE '[0-9a-f]{64}')
 [[ $MANI_SUM == "$CLAUDE_SHA256" ]] || die "Claude manifest checksum ($MANI_SUM) != pin"
 log "Claude Code manifest signature + checksum OK"
 
-X=$WORK/ai-extract; rm -rf "$X"; mkdir -p "$X"/{codex,agy,cursor}
+X=$WORK/ai-extract; rm -rf --one-file-system -- "$X"; mkdir -p "$X"/{codex,agy,cursor}
 bsdtar -xf "$DL/codex.tar.gz"  -C "$X/codex"
 bsdtar -xf "$DL/agy.tar.gz"    -C "$X/agy"
 bsdtar -xf "$DL/cursor.tar.gz" -C "$X/cursor"
@@ -860,7 +895,7 @@ fi
 [[ -d $X/cursor/dist-package ]] || die "cursor tarball lacks dist-package/"
 
 AI=$A/opt/ai-cli
-rm -rf "$AI"; install -d -m 755 "$AI"/{codex,claude,antigravity}
+rm -rf --one-file-system -- "$AI"; install -d -m 755 "$AI"/{codex,claude,antigravity}
 install -m 755 "$CODEX_BIN" "$AI/codex/codex"
 install -m 755 "$DL/claude" "$AI/claude/claude"
 install -m 755 "$X/agy/antigravity" "$AI/antigravity/antigravity"
@@ -868,7 +903,7 @@ cp -a "$X/cursor/dist-package" "$AI/cursor-agent"
 chown -R 0:0 "$AI"
 find "$AI" -type d -exec chmod 755 {} +
 chmod -R go-w "$AI"
-rm -rf "$X"
+rm -rf --one-file-system -- "$X"
 link_bins() { # rootdir
   install -d -m 755 "$1/usr/local/bin"
   ln -sfn /opt/ai-cli/codex/codex                "$1/usr/local/bin/codex"
@@ -909,7 +944,7 @@ vcheck "$CODEX_VER"  codex --version
 vcheck "$CLAUDE_VER" claude --version
 vcheck "$AGY_VER"    agy --version
 vcheck "$CURSOR_VER" cursor-agent --version
-rm -rf "$A/tmp/verifyhome"
+rm -rf --one-file-system -- "$A/tmp/verifyhome"
 after=$(snap_root)
 [[ $before == "$after" ]] || die "AI CLI verification created files under /root"
 for d in .codex .claude .claude.json .gemini .antigravity .cursor .config/cursor .config/claude .local/share/cursor-agent; do
@@ -971,7 +1006,7 @@ done
 [[ ${#SIGNIN_PKGS[@]} == 1 ]] || die "expected one built bayouos-signin package"
 log "installed $(inarch pacman -Q bayouos-signin)"
 if ! inarch pacman -Q kwallet-pam >/dev/null; then
-  inarch pacman -S --needed --noconfirm kwallet-pam
+  pac_install -S kwallet-pam
 fi
 inarch pacman -Q kwallet-pam
 [[ -f $A/usr/lib/security/pam_kwallet5.so ]] || die "kwallet-pam is missing pam_kwallet5.so in the Arch stratum"
@@ -1059,14 +1094,14 @@ gpg --homedir "$GH" --batch --quiet --import "$DL/openai-repository-signing-key.
 gpg --homedir "$GH" --batch --status-fd 1 --verify "$DL/$CHATGPT_PKG.sig" "$DL/$CHATGPT_PKG" 2>/dev/null \
   | grep -qE "^\[GNUPG:\] VALIDSIG (.* )?${CHATGPT_KEY_FPR}( |$)" \
   || die "chatgpt-bin signature invalid"
-rm -rf "$GH"
+rm -rf --one-file-system -- "$GH"
 log "chatgpt-bin sha256 + signature OK (key $CHATGPT_KEY_FPR)"
 mkdir -p "$A/tmp/chatgpt"
 cp "$DL/$CHATGPT_PKG" "$DL/$CHATGPT_PKG.sig" "$DL/openai-repository-signing-key.gpg" "$A/tmp/chatgpt/"
 inarch pacman-key --add /tmp/chatgpt/openai-repository-signing-key.gpg
 inarch pacman-key --lsign-key "$CHATGPT_KEY_FPR"
 inarch pacman -U --noconfirm "/tmp/chatgpt/$CHATGPT_PKG"
-rm -rf "$A/tmp/chatgpt"
+rm -rf --one-file-system -- "$A/tmp/chatgpt"
 got=$(inarch pacman -Q chatgpt-bin | awk '{print $2}')
 [[ $got == "$CHATGPT_VER" ]] || die "chatgpt-bin version $got != $CHATGPT_VER"
 log "installed chatgpt-bin $got"
@@ -1104,7 +1139,7 @@ log "Muse removal: $(wc -l < "$MUSE_LIST") item(s) removed"
 
 step "4n Muse for Linux (muse-for-linux $EXP_MUSE)"
 [[ -f $REPO/distro/aur/muse-for-linux/PKGBUILD ]] || die "missing $REPO/distro/aur/muse-for-linux"
-rm -rf "$A/tmp/build/muse-for-linux" "$A/tmp/build/muse-out"
+rm -rf --one-file-system -- "$A/tmp/build/muse-for-linux" "$A/tmp/build/muse-out"
 cp -a "$REPO/distro/aur/muse-for-linux" "$A/tmp/build/muse-for-linux"
 inarch chown -R bayoubuild: /tmp/build/muse-for-linux
 build_local_pkg muse-for-linux /tmp/build/muse-out
@@ -1146,7 +1181,7 @@ step "4g clean the chroot"
 rm -f "$A/etc/sudoers.d/99-bayoubuild"
 kill_chroot_procs
 inarch userdel -r bayoubuild 2>/dev/null || inarch userdel bayoubuild
-rm -rf "$A/tmp/build"
+rm -rf --one-file-system -- "$A/tmp/build"
 find "$A/var/cache/pacman/pkg" -maxdepth 1 -type f ! -iname '*tailscale*' ! -iname '*jellyfin*' -delete
 chroot_down
 leftover=$(awk -F: '$1=="bayoubuild"' "$A/etc/passwd" "$A/etc/group" "$A/etc/shadow" 2>/dev/null || true)
@@ -1232,11 +1267,11 @@ chmod 644 "$L/etc/bayouos-release-patch" "$P/etc/bayouos-release-patch"
 step "6 re-squash payload and live rootfs"
 # shellcheck disable=SC2086
 mksquashfs "$P" "$PAYLOAD_SFS" $PAYLOAD_OPTS -noappend -xattrs -no-progress
-rm -rf "$P"
+rm -rf --one-file-system -- "$P"
 rm -f "$SFS"
 # shellcheck disable=SC2086
 mksquashfs "$L" "$SFS" $LIVE_OPTS -noappend -xattrs -no-progress
-rm -rf "$L"
+rm -rf --one-file-system -- "$L"
 ( cd "$SFS_DIR" && sha512sum airootfs.sfs > airootfs.sha512 )
 log "airootfs.sha512: $(cat "$SFS_DIR/airootfs.sha512")"
 if [[ -f $SFS_DIR/airootfs.sfs.sig ]]; then
@@ -1272,7 +1307,7 @@ log "volume id original='$VOLID' new='$NEW_VOLID'"
 diff <(grep -E '^El Torito boot img' "$WORK/boot-orig-plain.txt" | awk '{print $1,$2,$3,$4,$5,$6,$7}') \
      <(grep -E '^El Torito boot img' "$WORK/boot-new-plain.txt"  | awk '{print $1,$2,$3,$4,$5,$6,$7}') \
   || die "El Torito boot image table differs"
-rm -rf "$T"
+rm -rf --one-file-system -- "$T"
 
 # ================================================================ STEP 8
 step "8 verify without booting"
@@ -1280,10 +1315,13 @@ V=$OUT/VERIFY.txt; : > "$V"
 vlog() { echo "$*" | tee -a "$V"; }
 fail=0
 mount -o loop,ro "$NEW_ISO" "$MNT/iso"
+CHROOT_MOUNTS+=("$MNT/iso")
 NSFS=$(find "$MNT/iso" -name airootfs.sfs | head -n1)
 ( cd "$(dirname "$NSFS")" && sha512sum -c airootfs.sha512 ) >>"$V" 2>&1 || { vlog "FAIL airootfs.sha512"; fail=1; }
 mount -o loop,ro "$NSFS" "$MNT/live"
+CHROOT_MOUNTS+=("$MNT/live")
 mount -o loop,ro "$MNT/live/usr/local/share/bayouos/bayouos-root.sfs" "$MNT/payload"
+CHROOT_MOUNTS+=("$MNT/payload")
 VP=$MNT/payload
 VA=$VP/bedrock/strata/arch
 VL=$MNT/live
@@ -1376,7 +1414,7 @@ else
     vlog "FAIL Grok TUI --version ($rc): $version"; fail=1
   fi
 fi
-rm -rf "$grok_home"
+rm -rf --one-file-system -- "$grok_home"
 chk_mode "$VA/opt/grok-build-desktop/grok-build.AppImage" "755 0:0"
 vassert "Grok Build FUSE" chroot "$VA" /usr/bin/pacman -Q fuse2
 vassert "Grok Build AppRun" test -x "$VA/opt/grok-build-desktop/squashfs-root/AppRun"
@@ -1506,7 +1544,7 @@ check_signin_mode() { # mode test-root
   cp -a "$test_root/etc/pam.d" "$test_root/pam.before" || return 1
   "$VA/$SIGNIN_APPLY" "$test_root/etc" && diff -r "$test_root/pam.before" "$test_root/etc/pam.d"
   local rc=$?
-  rm -rf "$test_root/pam.before"
+  rm -rf --one-file-system -- "$test_root/pam.before"
   return "$rc"
 }
 SIGNIN_TEST=$(mktemp -d "$WORK/signin-verify.XXXXXX")
@@ -1516,7 +1554,7 @@ cp -a "$VA/usr/lib/pam.d" "$SIGNIN_TEST/usr/lib/"
 for mode in password pin both password; do
   vassert "bayouos-signin-apply $mode mode and idempotency" check_signin_mode "$mode" "$SIGNIN_TEST"
 done
-rm -rf "$SIGNIN_TEST"
+rm -rf --one-file-system -- "$SIGNIN_TEST"
 
 # Recheck the lock-screen fix on the finished images after all sign-in checks.
 for root in "$VA" "$VL"; do
@@ -1531,7 +1569,7 @@ for root in "$VA" "$VL"; do
 done
 vlog "pins: codex $CODEX_VER, claude $CLAUDE_VER, antigravity $AGY_VER, cursor-agent $CURSOR_VER"
 vlog "desktop apps: cursor $EXP_CURSOR, antigravity-ide $EXP_AGIDE, antigravity $EXP_AGAPP, chatgpt-bin $CHATGPT_VER, claude-desktop $CLAUDE_DESKTOP_VER, muse-for-linux $EXP_MUSE"
-umount "$MNT/payload"; umount "$MNT/live"; umount "$MNT/iso"
+unmount_work
 [[ $fail == 0 ]] || die "verification failed, see $V"
 vlog "RESULT: PASS"
 

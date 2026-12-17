@@ -1,5 +1,14 @@
 # BayouOS 19.8.3 changes
 
+- Refresh Arch databases once in STEP 4x and upgrade installed repository
+  packages with XFCE. Retry missing packages and signatures from the Arch
+  Linux Archive before letting pacman verify and install them.
+- Make chroot roots private, detach nested mounts on exit and sweep the
+  workdir for leftovers. Add `clean-workdir.sh` for discarding failed builds
+  and limit recursive deletions to one filesystem.
+- Re-exec `patch-iso.sh` in a private mount namespace (`unshare --mount
+  --propagation slave`) so no mount reaches the host or Bedrock strata and
+  all are dropped when the process exits, even on SIGKILL.
 - Bind the Arch and Debian chroot roots before mounting system directories.
   This gives pacman a mount point for its cache space check.
 - Replace Plasma and SDDM with XFCE on X11 and the LightDM GTK greeter.

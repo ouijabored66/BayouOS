@@ -15,6 +15,13 @@ ChatGPT + Codex), Claude Desktop `19.28495.1`, and Muse for Linux
 `0.1.0.r1.g55e6d58-1` (pinned unofficial Electron wrapper for Meta Muse Web,
 built after removing the 19.8 Muse Chromium web-app).
 
+To discard a failed build, stop the patcher and run
+`sudo distro/patch-19.8.3/clean-workdir.sh /path/to/old-work`.
+This deletes the entire directory after detaching leftover mounts and checking
+that none remain. Its basename must contain `work`. The cleaner refuses root,
+the current home directory and mount points. Run `tests/test-mounts.sh` as an
+ordinary user on a host with unprivileged user namespaces to test cleanup.
+
 ## Requirements
 
 - An x86_64 Debian or Arch host, run as root, with network access
@@ -69,8 +76,12 @@ the script, and a trap unmounts everything it mounted.
    `/usr/local/share/bayouos/bayouos-root.sfs`. Records the original squashfs
    compressor, block size and zstd level for both so the re-squash reuses them.
 4. Changes the payload's Arch stratum inside a chroot:
-   - installs XFCE, Xorg, WebP support and FUSE 2
    - removes Bitwarden
+   - refreshes the Arch databases once and performs a full system upgrade
+     with XFCE, Xorg, WebP support and FUSE 2. Later installs reuse those
+     databases. For direct repository installs, missing downloads come from
+     the Arch Linux Archive with their exact filenames and detached signatures.
+     Pacman verifies packages as usual.
    - builds and installs 1password, 1password-cli and grok-bot with `makepkg`.
      The build runs as a temporary system user `bayoubuild`, which is removed
      afterwards. The 1Password key fingerprint is checked first.
@@ -96,7 +107,7 @@ the script, and a trap unmounts everything it mounted.
      bundles ChatGPT + Codex, about 1.6 GB installed) from OpenAI's Arch repo.
      It checks the sha256 pin, the key fingerprint and the detached signature on
      the host, then runs `pacman-key --add/--lsign-key` and `pacman -U` in the
-     chroot. It registers `[openai-chatgpt]` for updates without running `-Syu`.
+     chroot. It registers `[openai-chatgpt]` for updates without another refresh.
    - removes the old 19.8 Muse Chromium web-app (see CHANGES.md) and records
      every removed path, then builds and installs Muse for Linux
      (`muse-for-linux` 0.1.0.r1.g55e6d58-1, pinned Electron wrapper for Meta
