@@ -1,50 +1,25 @@
 #!/bin/sh
 # BayouOS first-boot hardware profile select (spec §7.2).
-# Runs once via bayouos-profile-select.service, before sddm.
-#   Claw (DMI product_name matches): Gamescope default session,
-#     hhd + thermald enabled, plasma-keyboard as the Wayland input
-#     method, and the Claw first-login unit (panel keyboard button).
-#   Everything else (desktop profile): Plasma (Wayland) default.
-# SDDM reads its remembered session from /var/lib/sddm/state.conf;
-# writing the [Last] section preselects the default.
+# Select the LightDM session before the greeter starts.
 set -u
 
 PRODUCT=$(cat /sys/class/dmi/id/product_name 2>/dev/null || true)
-STATE_DIR=/var/lib/sddm
-STATE_FILE=$STATE_DIR/state.conf
+CONF_DIR=/etc/lightdm/lightdm.conf.d
 
 case "$PRODUCT" in
   *Claw*|*A1M*)
-    SESSION=/usr/share/wayland-sessions/gamescope-session.desktop
+    SESSION=gamescope-session
     systemctl enable hhd.service --no-reload 2>/dev/null || true
     systemctl enable thermald.service --no-reload 2>/dev/null || true
     systemctl --global enable bayouos-claw-first-login.service --no-reload 2>/dev/null || true
-    for HOME_DIR in /home/*; do
-      [ -d "$HOME_DIR" ] || continue
-      KWINRC="$HOME_DIR/.config/kwinrc"
-      if [ ! -e "$KWINRC" ]; then
-        mkdir -p "$HOME_DIR/.config"
-        printf '[Wayland]\nInputMethod=/usr/share/applications/org.kde.plasma.keyboard.desktop\n' > "$KWINRC"
-        OWNER=$(stat -c '%u:%g' "$HOME_DIR")
-        chown "$OWNER" "$HOME_DIR/.config" "$KWINRC"
-      fi
-    done
     ;;
   *)
-    SESSION=/usr/share/wayland-sessions/plasma.desktop
+    SESSION=xfce
     ;;
 esac
 
-mkdir -p "$STATE_DIR"
-if [ -f "$STATE_FILE" ]; then
-  if grep -q '^\[Last\]' "$STATE_FILE"; then
-    sed -i '/^\[Last\]/,/^\[/ s|^Session=.*|Session='"$SESSION"'|' "$STATE_FILE"
-  else
-    printf '[Last]\nSession=%s\n' "$SESSION" >> "$STATE_FILE"
-  fi
-else
-  printf '[Last]\nSession=%s\n' "$SESSION" > "$STATE_FILE"
-fi
+mkdir -p "$CONF_DIR" || exit 1
+printf '[Seat:*]\nuser-session=%s\n' "$SESSION" > "$CONF_DIR/60-bayouos-profile.conf" || exit 1
 
 echo "bayouos-profile-select: product='${PRODUCT:-unknown}' session=$SESSION"
 systemctl disable bayouos-profile-select.service --no-reload 2>/dev/null || true

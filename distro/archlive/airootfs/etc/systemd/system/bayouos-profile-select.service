@@ -2,7 +2,7 @@
 # Enabled at install time; disables itself after one run.
 [Unit]
 Description=BayouOS hardware profile select (Claw vs desktop)
-Before=sddm.service
+Before=lightdm.service
 ConditionPathExists=!/var/lib/bayouos/profile-selected
 
 [Service]

@@ -16,7 +16,7 @@
 #   - /etc/sudoers.d/10-installer (%wheel rule) sat in the skeleton;
 #     the stratum's sudoers.d was empty -> the new user had no sudo.
 #   - /etc/systemd/system/display-manager.service and the firewalld
-#     dbus alias sat in the skeleton -> SDDM and firewalld stayed
+#     dbus alias sat in the skeleton -> LightDM and firewalld stayed
 #     disabled (NetworkManager worked only because the payload had
 #     also enabled it inside the stratum).
 #   - /etc/snapper/configs/home sat in the skeleton -> no runtime
@@ -54,10 +54,10 @@ mirror_file() {
 mirror_dir systemd/system
 mirror_dir sudoers.d
 mirror_dir snapper
-mirror_dir sddm.conf.d
+mirror_dir lightdm
 mirror_dir NetworkManager/conf.d
 mirror_file conf.d/snapper
-mirror_file sddm.conf
+mirror_file pam.d/lightdm
 
 # Assertions: the artifacts this job exists for must have landed.
 fail=0

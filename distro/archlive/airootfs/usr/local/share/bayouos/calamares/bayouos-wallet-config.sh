@@ -13,14 +13,8 @@
 # (skeleton + arch stratum, the etc-mirror lesson):
 #   xdg/kwalletrc, skel/.config/kwalletrc   wallet on, no first-use wizard,
 #                                           Secret Service API on
-#   xdg/kscreenlockerrc  [Daemon] Autolock=false, LockOnResume=false
-#     (ouijabored66 2026-11-27: no locking pop-ups; Meta+L still locks,
-#      and the lock screen takes the PIN in pin/both mode)
-# Then bayouos-signin-apply edits pam.d (sddm, kde, sudo, polkit-1) in
-# both layers. etc-mirror only copies systemd/system, sudoers.d,
-# snapper, sddm.conf(.d), NetworkManager/conf.d and conf.d/snapper,
-# and passwdmerge only touches passwd/group/shadow/gshadow, so neither
-# overwrites what this step writes; this step covers both layers itself.
+# Then bayouos-signin-apply edits pam.d (lightdm, xfce4-screensaver, sudo, polkit-1) in
+# both layers before etc-mirror copies the LightDM stack to the stratum.
 set -u
 
 ROOT=
@@ -41,7 +35,6 @@ for etc in "$ROOT/etc" "$STRATUM/etc"; do
       'Close When Idle=false' 'Leave Open=true' 'Prompt on Open=false' '' \
       '[org.freedesktop.secrets]' 'apiEnabled=true' > "$f"
   done
-  printf '[Daemon]\nAutolock=false\nLockOnResume=false\n' > "$etc/xdg/kscreenlockerrc"
 done
 
 # The bayousignin job writes /etc/bayouos into both layers; make sure.
@@ -64,7 +57,10 @@ case $mode in
 esac
 # Setuid can be lost in the payload (same M0 fixup as unix_chkpwd).
 if [ -f "$HELPER" ]; then
-  chown root:root "$HELPER" && chmod 4755 "$HELPER" || { echo "wallet-config: cannot fix $HELPER perms" >&2; exit 1; }
+  if ! chown root:root "$HELPER" || ! chmod 4755 "$HELPER"; then
+    echo "wallet-config: cannot fix $HELPER perms" >&2
+    exit 1
+  fi
 fi
 
 APPLY=$STRATUM/usr/lib/bayouos/bayouos-signin-apply
@@ -74,4 +70,4 @@ for etc in "$ROOT/etc" "$STRATUM/etc"; do
   [ -d "$etc/pam.d" ] || { echo "wallet-config: no $etc/pam.d, skipped"; continue; }
   sh "$APPLY" "$etc" || { echo "wallet-config: PAM wiring failed in $etc" >&2; exit 1; }
 done
-echo "wallet-config: KWallet on (silent), screen autolock off, sign-in mode ${mode:-password}"
+echo "wallet-config: KWallet on (silent), sign-in mode ${mode:-password}"

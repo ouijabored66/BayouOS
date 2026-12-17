@@ -3,7 +3,7 @@
 Sign-in modes chosen in the installer's "Sign-in" page (Calamares module
 `bayousignin`), stored in `/etc/bayouos/signin-mode`:
 
-| mode       | SDDM login        | lock screen (`kde`) | sudo / polkit-1  |
+| mode       | LightDM login        | lock screen (`xfce4-screensaver`) | sudo / polkit-1  |
 |------------|-------------------|---------------------|------------------|
 | `password` | password          | password            | password         |
 | `pin`      | PIN or password   | PIN or password     | PIN or password  |

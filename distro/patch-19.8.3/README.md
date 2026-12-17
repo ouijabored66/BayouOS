@@ -1,8 +1,15 @@
-# BayouOS 19.8.2 ISO patch
+# BayouOS 19.8.3 ISO patch
 
-`patch-iso.sh` turns the published `bayouos-19.8.iso` into `bayouos-19.8.2.iso`
+`patch-iso.sh` turns the published `bayouos-19.8.iso` into `bayouos-19.8.3.iso`
 without rebuilding from scratch and without a VM. See [CHANGES.md](CHANGES.md)
 for what changes.
+
+## 19.8.3
+
+Use a fresh workdir. Both chroots bind their own root before mounting system
+directories so pacman can check free space. The installed desktop uses XFCE
+on X11 and LightDM with the GTK greeter. Claw hardware defaults to Gamescope.
+The live installer continues to run directly on Xorg.
 
 ## Requirements
 
@@ -17,7 +24,7 @@ for what changes.
   they draw from the same pool. Allow extra room for cached downloads.
   `SKIP_FREE_CHECK=1` bypasses both checks.
 - Use a workdir that permits execution. The patcher extracts the verified
-  AppImage there. Both Arch roots need working pacman repositories and keys.
+  AppImage there. The Arch stratum needs working pacman repositories and keys.
 - Input: `bayouos-19.8.iso`, 15,604,318,208 bytes, sha256
   `3924420d7ff1ffae3e50f6b68f591bdd9e9d0b45bc13bd935d07140b0d2e07b4`.
   Join the release parts first: `cat bayouos-19.8.iso.part-* > bayouos-19.8.iso`.
@@ -25,7 +32,7 @@ for what changes.
 ## Usage
 
 ```sh
-sudo distro/patch-19.8.2/patch-iso.sh bayouos-19.8.iso /big/work /big/out
+sudo distro/patch-19.8.3/patch-iso.sh bayouos-19.8.iso /big/work /big/out
 ```
 
 Run it from a checkout of this branch. The script copies the PKGBUILDs from
@@ -33,7 +40,7 @@ Run it from a checkout of this branch. The script copies the PKGBUILDs from
 It works out which files changed with
 `git diff --name-only origin/main...HEAD -- distro/archlive/airootfs`. To pass
 the list yourself, set `FILES="rel/path ..."` (paths relative to `airootfs/`).
-`bayouos-bedrock-finalize.sh` is always copied. Paths that contain tailscale or
+`bayouos-bedrock-finalize.sh` and the required login and profile files are always copied. Paths that contain tailscale or
 jellyfin are never copied. The patch edits the live Calamares `settings.conf`
 in place and skips that path in the generic copy. It skips deleted source
 files and installs the new sign-in and wallet modules directly.
@@ -48,7 +55,7 @@ Optional environment variables:
 
 ## What it does
 
-Each step prints a `===== [patch-19.8.2] STEP n =====` line. Any error stops
+Each step prints a `===== [patch-19.8.3] STEP n =====` line. Any error stops
 the script, and a trap unmounts everything it mounted.
 
 1. Checks the size and sha256 of the input ISO and the free space.
@@ -63,10 +70,8 @@ the script, and a trap unmounts everything it mounted.
    - builds and installs 1password, 1password-cli and grok-bot with `makepkg`.
      The build runs as a temporary system user `bayoubuild`, which is removed
      afterwards. The 1Password key fingerprint is checked first.
-   - resolves Grok Bot 1.11.3 against Cursor’s signed apt index and writes
-     its SHA-256 into the temporary PKGBUILD before makepkg checks the .deb.
-     The index must still list that exact version. The digest is logged in
-     `VERIFY.txt`. It is not a permanent digest in the repository.
+   - checks the Grok Bot 1.11.3 PKGBUILD pin against Cursor’s signed apt
+     index and logs the digest in `VERIFY.txt`
    - installs Grok Build 2.0.21 and extracts the pinned 3.34.23 AppImage.
      Cursor retains the `agent` and `cursor-agent` commands.
    - writes a `pacman -Qkk` mode/owner report
@@ -89,6 +94,8 @@ the script, and a trap unmounts everything it mounted.
      `pacman-key --add/--lsign-key` and `pacman -U` in the chroot. It
      registers `[openai-chatgpt]` for updates without running `-Syu`.
    - removes Muse (see CHANGES.md) and records every removed path
+   - removes Plasma and the old greeter after installing the replacement
+     apps, preserves the wallpaper and checks dependencies with `pacman -Dk`
    - cleans up the build user, its sudoers entry, the build dir and the pacman
      cache, and restores resolv.conf
    - installs Claude Desktop (`claude-desktop` 18.57950.2, beta,
@@ -96,10 +103,10 @@ the script, and a trap unmounts everything it mounted.
      chroot uses a temporary `policy-rc.d`. It checks the key fingerprint and
      the .deb sha256, and skips recommends. Cowork needs
      qemu/ovmf/virtiofsd and `kvm` group membership, which are not installed.
-5. Installs XFCE in the live root and applies the bundled desktop defaults
-   to the live and installed systems. Checks the BayouOS wallpaper, selects
-   XFCE in SDDM and removes the Plasma session entries. The live patch also sets `unix_chkpwd` to 4755, copies the branch's
-   installer files, and writes `/etc/bayouos-release-patch`.
+5. Installs LightDM settings, GTK themes, XFCE panel and application defaults
+   in the payload. Removes leftover Plasma sessions from both images. Updates
+   the live installer files, sets `unix_chkpwd` to 4755 and records the patch
+   version in `/etc/bayouos-release-patch`.
 6. Re-squashes both images with their original options. Regenerates
    `airootfs.sha512`.
 7. Rebuilds the ISO by replaying the original `as_mkisofs` boot options. The
@@ -110,17 +117,17 @@ the script, and a trap unmounts everything it mounted.
    This covers the versions and `.desktop` entries of every desktop app, the
    list of removed Muse paths with a check that none remain, and a check that
    no app logins or state exist under `/root` or `/etc/skel`.
-   It checks both XFCE package sets, SDDM settings, themes, wallpaper,
+   It checks the Arch XFCE packages, dependencies, LightDM settings, themes, wallpaper,
    panel launchers, sanitized channels and Grok Build files. It checks the sign-in files and installer sequence, both KWallet
    configurations, the scripts' syntax, and the setuid bits for the PIN
    helper and `unix_chkpwd`. It applies each PAM mode twice in a temporary
    copy and fails if the rules are wrong or the second run changes them.
-9. Splits the ISO into 1,950,000,000-byte parts (`bayouos-19.8.2.iso.part-aa`,
+9. Splits the ISO into 1,950,000,000-byte parts (`bayouos-19.8.3.iso.part-aa`,
    `-ab`, …) and writes `SHA256SUMS` for the ISO and every part.
 
 Outputs in `outdir`:
 
-- `bayouos-19.8.2.iso` and its parts
+- `bayouos-19.8.3.iso` and its parts
 - `SHA256SUMS`
 - `VERIFY.txt`
 - `pacman-Qkk-report.txt`
@@ -142,7 +149,7 @@ session data is ephemeral. Existing installs are not changed.
 Choose a mode on the Calamares Sign-in page after setting the account
 password. Installs that skip Calamares use Password mode.
 
-| Mode | SDDM and lock screen | sudo and polkit |
+| Mode | LightDM and lock screen | sudo and polkit |
 | --- | --- | --- |
 | Password | Password | Password |
 | PIN | PIN or password | PIN or password |
@@ -178,7 +185,7 @@ sudo /usr/lib/bayouos/bayouos-signin-apply /bedrock/strata/arch/etc
 ## Notes
 
 - The OS version strings are not changed. `/etc/bayouos-release-patch` (in both
-  the live system and the installed system) records `19.8.2` and the patch date.
+  the live system and the installed system) records `19.8.3` and the patch date.
 - Claude Code is installed root-owned for all users, so it cannot update itself.
   `/etc/profile.d/bayouos-ai-cli.sh` sets `DISABLE_AUTOUPDATER=1`. Updates ship
   with BayouOS releases.

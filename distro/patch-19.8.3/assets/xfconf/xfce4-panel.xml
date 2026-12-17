@@ -115,7 +115,7 @@
     <property name="plugin-20" type="string" value="whiskermenu">
       <property name="button-icon" type="string" value="start-here"/>
       <property name="show-button-title" type="bool" value="false"/>
-      <property name="command-profile" type="string" value="kcmshell6 kcm_users"/>
+      <property name="command-profile" type="string" value="mugshot"/>
     </property>
     <property name="plugin-21" type="string" value="pulseaudio">
       <property name="enable-mpris" type="bool" value="true"/>

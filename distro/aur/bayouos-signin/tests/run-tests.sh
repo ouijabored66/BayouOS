@@ -121,8 +121,10 @@ check "helper never echoes the PIN" sh -c "! (printf '2580\0' | PAM_USER=pintest
 echo "== bayouos-signin-apply"
 A=$SRC/bayouos-signin-apply
 E=$T/etc
-cp "$SRC/tests/stock-pam/etc/sddm" "$SRC/tests/stock-pam/etc/sudo" "$E/pam.d/"
+cp "$SRC/tests/stock-pam/etc/lightdm" "$SRC/tests/stock-pam/etc/sudo" "$E/pam.d/"
 cp "$SRC/tests/stock-pam/vendor/kde" "$SRC/tests/stock-pam/vendor/polkit-1" "$T/usr/lib/pam.d/"
+cp "$SRC/tests/stock-pam/vendor/kde" "$T/usr/lib/pam.d/xfce4-screensaver"
+cp "$SRC/tests/stock-pam/etc/sddm" "$E/pam.d/sddm"
 # Snapshot of the live service files (backups excluded).
 snap() { (cd "$E/pam.d" && for x in *; do case $x in *.bayouos-orig) continue ;; esac; echo "### $x"; cat "$x"; done) > "$1"; }
 setmode() { echo "$1" > "$E/bayouos/signin-mode"; sh "$A" "$E" >/dev/null 2>"$T/apply.err"; }
@@ -130,23 +132,26 @@ marks() { grep -c '# bayouos-signin$' "$E/pam.d/$1" 2>/dev/null || true; }
 snap "$T/s.stock"
 
 setmode password; snap "$T/s.pw1"
-check "password: sddm unchanged except none needed (stock has kwallet session)" test "$(marks sddm)" = 0
+check "password: lightdm unchanged except none needed (stock has kwallet session)" test "$(marks lightdm)" = 0
 check "password: no kde/polkit copies" test ! -e "$E/pam.d/kde" -a ! -e "$E/pam.d/polkit-1"
 check "password: sudo untouched" cmp -s "$E/pam.d/sudo" "$SRC/tests/stock-pam/etc/sudo"
 setmode pin; snap "$T/s.pin1"
-check "pin: sddm has 5 marked lines" test "$(marks sddm)" = 5
+check "pin: lightdm has 5 marked lines" test "$(marks lightdm)" = 5
+check "pin: existing sddm still supported" test "$(marks sddm)" = 5
+check "pin: XFCE lock screen" test "$(marks xfce4-screensaver)" = 1
 check "pin: kde copied from vendor + 1 line" test "$(marks kde)" = 1 -a -e "$E/pam.d/kde.bayouos-created"
 check "pin: sudo 1 line" test "$(marks sudo)" = 1
 check "pin: polkit-1 1 line" test "$(marks polkit-1)" = 1
-check "pin: sddm backup made" cmp -s "$E/pam.d/sddm.bayouos-orig" "$SRC/tests/stock-pam/etc/sddm"
+check "pin: lightdm backup made" cmp -s "$E/pam.d/lightdm.bayouos-orig" "$SRC/tests/stock-pam/etc/lightdm"
 check "pin: sudo backup made" cmp -s "$E/pam.d/sudo.bayouos-orig" "$SRC/tests/stock-pam/etc/sudo"
-check "pin: PIN block is first auth line" sh -c "grep -m1 -E '^-?auth' $E/pam.d/sddm | grep -q 'default=3'"
-check "pin: wallet line directly before stock kwallet auth line" sh -c "grep -B1 -E '^-auth +optional +pam_kwallet5.so\$' $E/pam.d/sddm | head -1 | grep -q pam_bayouos_wallet"
-check "pin: pam_unix path still present (include system-login)" grep -q '^auth .*include .*system-login' "$E/pam.d/sddm"
+check "pin: PIN block is first auth line" sh -c "grep -m1 -E '^-?auth' $E/pam.d/lightdm | grep -q 'default=3'"
+check "pin: wallet line directly before stock kwallet auth line" sh -c "grep -B1 -E '^-auth +optional +pam_kwallet5.so\$' $E/pam.d/lightdm | head -1 | grep -q pam_bayouos_wallet"
+check "pin: pam_unix path still present (include system-login)" grep -q '^auth .*include .*system-login' "$E/pam.d/lightdm"
 sh "$A" "$E" >/dev/null; snap "$T/s.pin2"
 check "pin: rerun is idempotent" cmp -s "$T/s.pin1" "$T/s.pin2"
 setmode both; snap "$T/s.both1"
-check "both: sddm 5 lines" test "$(marks sddm)" = 5
+check "both: lightdm 5 lines" test "$(marks lightdm)" = 5
+check "both: XFCE lock screen" test "$(marks xfce4-screensaver)" = 1
 check "both: kde 1 line" test "$(marks kde)" = 1
 check "both: sudo back to stock" cmp -s "$E/pam.d/sudo" "$SRC/tests/stock-pam/etc/sudo"
 check "both: polkit-1 copy removed" test ! -e "$E/pam.d/polkit-1" -a ! -e "$E/pam.d/polkit-1.bayouos-created"
@@ -156,19 +161,21 @@ setmode pin; snap "$T/s.pin3"
 check "both -> pin equals first pin" cmp -s "$T/s.pin1" "$T/s.pin3"
 setmode password; snap "$T/s.pw2"
 check "pin -> password equals first password run" cmp -s "$T/s.pw1" "$T/s.pw2"
-check "password again: sddm back to stock" cmp -s "$E/pam.d/sddm" "$SRC/tests/stock-pam/etc/sddm"
-check "backups made only once" test "$(ls "$E/pam.d" | grep -c bayouos-orig)" = 2
-# sddm without kwallet lines: auth + session lines get added.
-grep -v kwallet5 "$SRC/tests/stock-pam/etc/sddm" > "$E/pam.d/sddm"
+check "password again: lightdm back to stock" cmp -s "$E/pam.d/lightdm" "$SRC/tests/stock-pam/etc/lightdm"
+check "backups made only once" test "$(ls "$E/pam.d" | grep -c bayouos-orig)" = 3
+# lightdm without kwallet lines: auth + session lines get added.
+grep -v kwallet5 "$SRC/tests/stock-pam/etc/lightdm" > "$E/pam.d/lightdm"
 setmode password
-check "password: missing kwallet session line added" sh -c "grep -q '^-session .*pam_kwallet5.so .*auto_start .*# bayouos-signin\$' $E/pam.d/sddm"
+check "password: missing kwallet session line added" sh -c "grep -q '^-session .*pam_kwallet5.so .*auto_start .*# bayouos-signin\$' $E/pam.d/lightdm"
 setmode pin
-check "pin: missing kwallet auth created after last auth line" sh -c "grep -A1 'pam_bayouos_wallet.so  # bayouos-signin' $E/pam.d/sddm | tail -1 | grep -q '^-auth .*pam_kwallet5'"
-cp "$SRC/tests/stock-pam/etc/sddm" "$E/pam.d/sddm"; rm -f "$E/pam.d/sddm.bayouos-orig"
-# Missing sddm and no vendor dir: minimal stack written.
+check "pin: missing kwallet auth created after last auth line" sh -c "grep -A1 'pam_bayouos_wallet.so  # bayouos-signin' $E/pam.d/lightdm | tail -1 | grep -q '^-auth .*pam_kwallet5'"
+cp "$SRC/tests/stock-pam/etc/lightdm" "$E/pam.d/lightdm"; rm -f "$E/pam.d/lightdm.bayouos-orig"
+# Absent desktop services must stay absent.
 mkdir -p "$T/e2/etc/pam.d" "$T/e2/etc/bayouos"; echo both > "$T/e2/etc/bayouos/signin-mode"
 sh "$A" "$T/e2/etc" >/dev/null 2>"$T/e2.err"
-check "missing sddm/kde: minimal stacks written" sh -c "grep -q system-login $T/e2/etc/pam.d/sddm && grep -q system-local-login $T/e2/etc/pam.d/kde"
+for svc in lightdm sddm kde; do
+  check "missing $svc stays absent" test ! -e "$T/e2/etc/pam.d/$svc"
+done
 echo pin > "$T/e2/etc/bayouos/signin-mode"; sh "$A" "$T/e2/etc" >/dev/null 2>"$T/e2.err"
 check "missing sudo/polkit-1 without vendor: warning, not created" sh -c "grep -q 'sudo missing' $T/e2.err && test ! -e $T/e2/etc/pam.d/sudo"
 # unix_chkpwd regression
@@ -186,7 +193,7 @@ P=$T/pamconf
 mkpamconf() {
   rm -f "$P"/*
   for x in system-login system-auth system-local-login; do cp "/etc/pam.d/$x" "$P/"; done
-  for x in sddm kde sudo polkit-1; do
+  for x in lightdm kde sudo polkit-1; do
     src=$E/pam.d/$x; [ -f "$src" ] || src=$T/usr/lib/pam.d/$x
     sed -e "s#pam_kwallet5.so#$T/lib/pam_stub.so $T/kw.log#" \
         -e "s#pam_bayouos_wallet.so#$T/lib/pam_bayouos_wallet.so#" \
@@ -199,12 +206,12 @@ rm -f /run/faillock/pintest1 2>/dev/null; faillock --user pintest1 --reset 2>/de
 "$H" --clear pintest1; printf '2580\n' | "$H" --set pintest1
 
 setmode pin; mkpamconf
-check "sddm/pin: PIN -> success" auth sddm 2580
-check "sddm/pin: kwallet saw the wallet secret (once)" test "$(kwlog)" = "$S1"
-check "sddm/pin: wrong PIN -> failure" sh -c "! $T/bin/pamtest $P sddm pintest1 1111"
-check "sddm/pin: password -> success" auth sddm Correct-Horse-9
-check "sddm/pin: password path gave kwallet the wallet secret" test "$(kwlog)" = "$S1"
-check "sddm/pin: wrong password -> failure" sh -c "! $T/bin/pamtest $P sddm pintest1 Wrong-Horse-1"
+check "lightdm/pin: PIN -> success" auth lightdm 2580
+check "lightdm/pin: kwallet saw the wallet secret (once)" test "$(kwlog)" = "$S1"
+check "lightdm/pin: wrong PIN -> failure" sh -c "! $T/bin/pamtest $P lightdm pintest1 1111"
+check "lightdm/pin: password -> success" auth lightdm Correct-Horse-9
+check "lightdm/pin: password path gave kwallet the wallet secret" test "$(kwlog)" = "$S1"
+check "lightdm/pin: wrong password -> failure" sh -c "! $T/bin/pamtest $P lightdm pintest1 Wrong-Horse-1"
 check "kde/pin: PIN -> success" auth kde 2580
 check "kde/pin: password -> success" auth kde Correct-Horse-9
 check "kde/pin: wrong PIN -> failure" sh -c "! $T/bin/pamtest $P kde pintest1 4444"
@@ -212,13 +219,13 @@ check "sudo/pin: PIN -> success" auth sudo 2580
 check "polkit-1/pin: PIN -> success" auth polkit-1 2580
 check "sudo/pin: password -> success" auth sudo Correct-Horse-9
 for i in 1 2 3 4 5; do "$T/bin/pamtest" "$P" kde pintest1 0007; done
-check "locked: PIN rejected at sddm" sh -c "! $T/bin/pamtest $P sddm pintest1 2580"
-check "locked: password still works at sddm" auth sddm Correct-Horse-9
+check "locked: PIN rejected at lightdm" sh -c "! $T/bin/pamtest $P lightdm pintest1 2580"
+check "locked: password still works at lightdm" auth lightdm Correct-Horse-9
 check "locked: password still works at sudo" auth sudo Correct-Horse-9
 sleep 4; faillock --user pintest1 --reset 2>/dev/null
 
 setmode both; mkpamconf
-check "sddm/both: PIN -> success" auth sddm 2580
+check "lightdm/both: PIN -> success" auth lightdm 2580
 check "kde/both: PIN -> success" auth kde 2580
 check "sudo/both: PIN -> failure" sh -c "! $T/bin/pamtest $P sudo pintest1 2580"
 check "polkit-1/both: PIN -> failure" sh -c "! $T/bin/pamtest $P polkit-1 pintest1 2580"
@@ -226,9 +233,9 @@ check "sudo/both: password -> success" auth sudo Correct-Horse-9
 faillock --user pintest1 --reset 2>/dev/null
 
 setmode password; mkpamconf
-check "sddm/password: PIN -> failure" sh -c "! $T/bin/pamtest $P sddm pintest1 2580"
-check "sddm/password: password -> success" auth sddm Correct-Horse-9
-check "sddm/password: kwallet gets the password itself" test "$(kwlog)" = Correct-Horse-9
+check "lightdm/password: PIN -> failure" sh -c "! $T/bin/pamtest $P lightdm pintest1 2580"
+check "lightdm/password: password -> success" auth lightdm Correct-Horse-9
+check "lightdm/password: kwallet gets the password itself" test "$(kwlog)" = Correct-Horse-9
 check "kde/password: PIN -> failure" sh -c "! $T/bin/pamtest $P kde pintest1 2580"
 faillock --user pintest1 --reset 2>/dev/null
 

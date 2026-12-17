@@ -7,11 +7,9 @@
 # Why (bug #20, 2026-11-28): /etc/passwd and /etc/group are Bedrock
 # [global] files, served from the skeleton etc. The skeleton copies
 # are Bedrock's weave-time merge of the strata passwd files; package
-# users created in the arch stratum AFTER that merge (sddm, polkitd,
-# avahi, cups, flatpak, fwupd, ...) never appear in them. On the
-# installed system the SDDM greeter then dies instantly:
-#   getpwnam_r("sddm") username not found!
-#   -> black login screen, sddm.service itself "active".
+# users created in the arch stratum AFTER that merge (lightdm, polkitd,
+# avahi, cups, flatpak, fwupd, ...) never appear in them. The
+# greeter cannot start without its account.
 # Merge rule: any stratum entry whose NAME is missing from the
 # skeleton file is appended verbatim (uid/gid preserved, matching
 # the stratum's file ownership). Names already present keep the
@@ -43,6 +41,6 @@ merge_file passwd
 merge_file group
 merge_file shadow
 merge_file gshadow
-grep -q '^sddm:' "$ROOT/etc/passwd" || { echo "passwdmerge: sddm STILL missing from target passwd" >&2; exit 1; }
-grep -q '^sddm:' "$ROOT/etc/group" || { echo "passwdmerge: sddm group STILL missing" >&2; exit 1; }
+grep -q '^lightdm:' "$ROOT/etc/passwd" || { echo "passwdmerge: lightdm STILL missing from target passwd" >&2; exit 1; }
+grep -q '^lightdm:' "$ROOT/etc/group" || { echo "passwdmerge: lightdm group STILL missing" >&2; exit 1; }
 echo "passwdmerge: stratum system users merged into target /etc"

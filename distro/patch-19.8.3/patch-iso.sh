@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# BayouOS 19.8 -> 19.8.2 ISO patcher (no VM needed).
+# BayouOS 19.8 -> 19.8.3 ISO patcher (no VM needed).
 #
 # Usage (as root, x86_64 Debian or Arch host):
-#   distro/patch-19.8.2/patch-iso.sh <orig.iso> <workdir> <outdir>
+#   distro/patch-19.8.3/patch-iso.sh <orig.iso> <workdir> <outdir>
 # Host tools: squashfs-tools xorriso libarchive-tools(bsdtar) zstd curl gpg
 #             coreutils util-linux git python3 (optional: cosign, shellcheck)
 # Env:  FILES="a b ..."  override the list of distro/archlive/airootfs files
@@ -47,7 +47,7 @@ umask 022
 
 ORIG_SHA256=3924420d7ff1ffae3e50f6b68f591bdd9e9d0b45bc13bd935d07140b0d2e07b4
 ORIG_SIZE=15604318208
-NEW_VERSION=19.8.2
+NEW_VERSION=19.8.3
 OUT_NAME=bayouos-${NEW_VERSION}.iso
 PART_SIZE=1950000000
 
@@ -108,9 +108,9 @@ OLD_WALLET_SCRIPT=usr/local/share/bayouos/calamares/bayouos-nowallet.sh
 OLD_WALLET_CONFIG=etc/calamares/modules/shellprocess-nowallet.conf
 
 # ---------------------------------------------------------------- helpers
-step() { printf '\n===== [patch-19.8.2] STEP %s =====\n' "$*"; }
-log()  { printf '[patch-19.8.2] %s\n' "$*"; }
-die()  { printf '[patch-19.8.2] FATAL: %s\n' "$*" >&2; exit 1; }
+step() { printf '\n===== [patch-19.8.3] STEP %s =====\n' "$*"; }
+log()  { printf '[patch-19.8.3] %s\n' "$*"; }
+die()  { printf '[patch-19.8.3] FATAL: %s\n' "$*" >&2; exit 1; }
 
 [[ $# -eq 3 ]] || die "usage: $0 <orig.iso> <workdir> <outdir>"
 [[ $EUID -eq 0 ]] || die "must run as root"
@@ -123,7 +123,7 @@ mkdir -p "$2" "$3"
 WORK=$(readlink -f "$2")
 OUT=$(readlink -f "$3")
 
-for t in unsquashfs mksquashfs xorriso bsdtar gzip zstd curl gpg sha256sum sha512sum split mount umount chroot timeout python3; do
+for t in unsquashfs mksquashfs xorriso bsdtar gzip zstd curl gpg sha256sum sha512sum split mount mountpoint umount chroot timeout python3; do
   command -v "$t" >/dev/null || die "missing host tool: $t"
 done
 
@@ -141,9 +141,22 @@ RESOLV_ROOT=$A
 RESOLV_BACKUP=""
 D_RESOLV_BACKUP=""
 
+# gpg-agent/dirmngr started by pacman or gpg inside a chroot keep it busy and block umount/userdel
+kill_chroot_procs() {
+  local p r
+  for p in /proc/[0-9]*; do
+    r=$(readlink "$p/root" 2>/dev/null) || continue
+    if [[ $r == "$WORK"/* ]]; then kill "${p#/proc/}" 2>/dev/null || true; fi
+  done
+  sleep 1
+}
+
 cleanup() {
   local rc=$?
+  trap - EXIT
+  trap '' INT TERM
   set +e
+  kill_chroot_procs
   for ((i=${#CHROOT_MOUNTS[@]}-1; i>=0; i--)); do
     umount -R "${CHROOT_MOUNTS[i]}" 2>/dev/null || umount -l "${CHROOT_MOUNTS[i]}" 2>/dev/null
   done
@@ -157,7 +170,9 @@ cleanup() {
   [[ $rc -ne 0 ]] && log "aborted with exit code $rc (workdir kept: $WORK)"
   exit $rc
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 restore_resolv() {
   [[ -n $RESOLV_BACKUP ]] || return 0
@@ -170,15 +185,24 @@ restore_resolv() {
   RESOLV_BACKUP=""
 }
 
-chroot_up() {
-  local d
-  RESOLV_ROOT=${1:-$A}
+mount_chroot() {
+  local root=$1 d
+  # CheckSpace needs the root filesystem in the chroot's /proc/self/mounts.
+  if ! mountpoint -q "$root"; then
+    mount --bind "$root" "$root"
+    CHROOT_MOUNTS+=("$root")
+  fi
   for d in dev proc sys run; do
-    mkdir -p "$RESOLV_ROOT/$d"
-    mount --rbind "/$d" "$RESOLV_ROOT/$d"
-    mount --make-rslave "$RESOLV_ROOT/$d"
-    CHROOT_MOUNTS+=("$RESOLV_ROOT/$d")
+    mkdir -p "$root/$d"
+    mount --rbind "/$d" "$root/$d"
+    CHROOT_MOUNTS+=("$root/$d")
+    mount --make-rslave "$root/$d"
   done
+}
+
+chroot_up() {
+  RESOLV_ROOT=${1:-$A}
+  mount_chroot "$RESOLV_ROOT"
   if [[ -L $RESOLV_ROOT/etc/resolv.conf ]]; then
     RESOLV_BACKUP="<symlink>$(readlink "$RESOLV_ROOT/etc/resolv.conf")"
   elif [[ -e $RESOLV_ROOT/etc/resolv.conf ]]; then
@@ -192,6 +216,7 @@ chroot_up() {
 
 chroot_down() {
   local i
+  kill_chroot_procs
   for ((i=${#CHROOT_MOUNTS[@]}-1; i>=0; i--)); do
     umount -R "${CHROOT_MOUNTS[i]}"
   done
@@ -221,13 +246,7 @@ restore_d_resolv() {
   D_RESOLV_BACKUP=""
 }
 deb_up() {
-  local d
-  for d in dev proc sys run; do
-    mkdir -p "$D/$d"
-    mount --rbind "/$d" "$D/$d"
-    mount --make-rslave "$D/$d"
-    CHROOT_MOUNTS+=("$D/$d")
-  done
+  mount_chroot "$D"
   if [[ -L $D/etc/resolv.conf ]]; then
     D_RESOLV_BACKUP="<symlink>$(readlink "$D/etc/resolv.conf")"
   elif [[ -e $D/etc/resolv.conf ]]; then
@@ -423,6 +442,22 @@ old, new = "bayouos-nowallet", "bayouos-walletconfig"
 old_job, new_job = (f"shellprocess@{name}" for name in (old, new))
 changes = {}
 
+# Remove the obsolete theme instance and its job without rewriting other modules.
+theme = "bayouos-sddmtheme"
+if action == "patch":
+    for i in instances(theme):
+        changes[i] = ""
+        for j in range(i + 1, instance_end):
+            if re.match(r"\s*-\s+id:", lines[j]):
+                break
+            if entry(lines[j]):
+                changes[j] = ""
+    for i in items(exec_block, f"shellprocess@{theme}"):
+        changes[i] = ""
+else:
+    require(not any("sddmtheme" in entry(line) for line in lines), "obsolete theme reference")
+
+
 def insert_item(i, name):
     indent = re.match(r"\s*", lines[i]).group()
     newline = "\r\n" if lines[i].endswith("\r\n") else "\n"
@@ -482,31 +517,34 @@ PY
 kwallet_auth_ok() { grep -Eq '^[[:space:]]*-?auth[[:space:]]+[^#]*pam_kwallet5\.so([[:space:]]|$)' "$1"; }
 kwallet_session_ok() { grep -Eq '^[[:space:]]*-?session[[:space:]]+[^#]*pam_kwallet5\.so[[:space:]]+[^#]*auto_start([[:space:]]|$)' "$1"; }
 
-ensure_kwallet_pam() { # etc-dir vendor-pam-dir
-  local svc file
-  for svc in sddm kde; do
-    file=$1/pam.d/$svc
-    if [[ ! -f $file ]]; then
-      [[ -f $2/$svc ]] || die "cannot find baseline PAM stack for $file"
-      install -m 644 "$2/$svc" "$file"
-    fi
-    # Keep the password-mode wallet lines across mode switches.
-    kwallet_auth_ok "$file" || printf '\n-auth optional pam_kwallet5.so\n' >> "$file"
-    kwallet_session_ok "$file" || printf '\n-session optional pam_kwallet5.so auto_start\n' >> "$file"
-  done
-}
-
-# Both roots need an actual X11 session, including the live installer.
+# Only the payload has a desktop. The live installer runs directly on Xorg.
 XFCE_PKGS=(exo garcon thunar thunar-volman tumbler xfce4-appfinder xfce4-panel
   xfce4-power-manager xfce4-session xfce4-settings xfce4-terminal xfconf xfdesktop
   xfwm4 xfce4-whiskermenu-plugin xfce4-screensaver xfce4-notifyd xfce4-clipman-plugin
-  xfce4-pulseaudio-plugin xorg-xinit xorg-server webp-pixbuf-loader)
+  xfce4-pulseaudio-plugin xorg-xinit xorg-server webp-pixbuf-loader fuse2
+  network-manager-applet blueman pavucontrol mousepad ristretto xfce4-screenshooter
+  thunar-archive-plugin file-roller atril xfce4-taskmanager mugshot polkit-gnome
+  lightdm lightdm-gtk-greeter xdg-desktop-portal-gtk)
+REMOVE_PKGS=(ark aurorae bayouos-plasma-x11-session bluedevil breeze breeze-cursors
+  discover dolphin gwenview isoimagewriter k3b kactivitymanagerd kate kde-cli-tools
+  kdecoration kdesu kglobalacceld kio-extras kio-fuse kmenuedit knighttime kolourpaint
+  konsole kpipewire krunner kscreenlocker ksystemstats kwayland kwin kwin-x11
+  layer-shell-qt libkscreen libksysguard libplasma milou ocean-sound-theme okular
+  plasma-activities plasma-activities-stats plasma-desktop plasma-integration
+  plasma-keyboard plasma-nm plasma-pa plasma-workspace plasma5support polkit-kde-agent
+  powerdevil qqc2-breeze-style signon-kwallet-extension spectacle systemsettings union
+  xdg-desktop-portal-kde bayouos-theme-chromeos kaccounts-integration sddm)
+OLD_AUTOSTART=(baloo_file gmenudbusmenuproxy kaccess org.kde.discover.notifier
+  org.kde.plasma-fallback-session-restore org.kde.plasmashell
+  polkit-kde-authentication-agent-1 powerdevil xembedsniproxy)
 PLASMA_SESSIONS=(wayland-sessions/plasma.desktop wayland-sessions/plasmawayland.desktop
   xsessions/plasma.desktop xsessions/plasmax11.desktop)
 WALLPAPER=usr/share/wallpapers/BayouOS/contents/images/bayouos-wallpaper.webp
 XFCONF=xfce4/xfconf/xfce-perchannel-xml
 ASSETS=$SCRIPT_DIR/assets
 PROFILE=usr/local/bin/bayouos-profile-select
+PROFILE_UNIT=etc/systemd/system/bayouos-profile-select.service
+DM_LINK=etc/systemd/system/display-manager.service
 
 install_xfce() { # mounted Arch stratum
   local root=$1
@@ -536,32 +574,14 @@ remove_plasma_sessions() {
   done
 }
 
-scrub_sddm_plasma() {
-  local root=$1 etc=$1/etc f
-  for f in "$etc/sddm.conf" "$etc"/sddm.conf.d/*.conf "$root/var/lib/sddm/state.conf"; do
-    [[ -f $f && ! -L $f ]] || continue
-    case ${f,,} in *tailscale*|*jellyfin*) continue ;; esac
-    if [[ $f == */state.conf ]]; then
-      # SDDM's remembered session is a full path (see bayouos-profile-select).
-      sed -i -E 's|^[[:space:]]*Session[[:space:]]*=.*plasma.*$|Session=/usr/share/xsessions/xfce.desktop|I' "$f"
-    else
-      sed -i -E 's|^[[:space:]]*Session[[:space:]]*=.*plasma.*$|Session=xfce|I' "$f"
-    fi
-  done
-}
-
 desktop_files() {
   local root=$1 share=$1/usr/share theme
   remove_plasma_sessions "$root"
-  install -Dm644 "$ASSETS/bayouos-no-plasma-sessions.hook" \
-    "$root/etc/pacman.d/hooks/bayouos-no-plasma-sessions.hook"
-
   [[ -s $root/$WALLPAPER ]] || die "missing BayouOS wallpaper: $root/$WALLPAPER"
-  install -d "$share/themes" "$share/icons" "$share/sddm/themes" "$share/backgrounds/xfce"
+  install -d "$share/themes" "$share/icons" "$share/backgrounds/xfce"
   ln -sfn "/$WALLPAPER" "$share/backgrounds/xfce/xfce-x.svg"
   bsdtar -xf "$ASSETS/ChromeOS-Dark.tar.gz" -C "$share/themes"
   bsdtar -xf "$ASSETS/Tela-icons-usr-share.tar.gz" -C "$share/icons"
-  bsdtar -xf "$ASSETS/sddm-theme-ChromeOS.tar.gz" -C "$share/sddm/themes"
   if [[ -x $root/usr/bin/gtk-update-icon-cache ]]; then
     for theme in Tela Tela-dark Tela-light; do
       chroot "$root" gtk-update-icon-cache -f "/usr/share/icons/$theme"
@@ -571,36 +591,24 @@ desktop_files() {
 
 clean_defaults() {
   local rc
-  grep -riE 'dylan[r]|bayouos-ms7c56|/home/' "$@" && return 1
+  grep -riE 'dylan[r]|bayouos-ms7c56|/home/|kcmshell|kwriteconfig|plasmashell|startplasma|konsole|dolphin' "$@" && return 1
   rc=$?
   [[ $rc == 1 ]]
 }
 
 desktop_defaults() { # root, stratum providing the applications
-  local root=$1 apps=$2 etc=$1/etc skel=$1/etc/skel/.config f launcher
-  local theme=$etc/sddm.conf.d/10-bayouos.conf
-  if [[ -f $theme ]]; then
-    # Preserve any additional sections, especially the live autologin user.
-    sed -i '/^\[Theme\]/,/^\[/ { /^[[:space:]]*Current[[:space:]]*=/d; }' "$theme"
-    if grep -qxF '[Theme]' "$theme"; then
-      sed -i '/^\[Theme\]$/a Current=ChromeOS' "$theme"
-    else
-      printf '\n' >> "$theme"
-      cat "$ASSETS/10-bayouos.conf" >> "$theme"
-    fi
-  else
-    install -Dm644 "$ASSETS/10-bayouos.conf" "$theme"
+  local root=$1 apps=$2 etc=$1/etc skel=$1/etc/skel/.config launcher
+  rm -f "$etc/sddm.conf" "$etc/sddm.conf.d/"{10-bayouos,99-xfce}.conf \
+    "$root/var/lib/sddm/state.conf" "$etc/pam.d/sddm" "$skel/kdeglobals"
+  install -Dm644 "$ASSETS/50-bayouos.conf" "$etc/lightdm/lightdm.conf.d/50-bayouos.conf"
+  install -Dm644 "$ASSETS/lightdm-gtk-greeter.conf" -t "$etc/lightdm"
+  install -Dm644 "$LIVE_TREE/$PROFILE_UNIT" "$root/$PROFILE_UNIT"
+  ln -sfn /usr/lib/systemd/system/lightdm.service "$root/$DM_LINK"
+  if in_root "$root" "$root/usr/local/bin"; then
+    install -Dm755 "$LIVE_TREE/$PROFILE" "$root/$PROFILE"
   fi
-  if [[ ! -e $root/var/lib/sddm/state.conf && -d $root/var/lib/sddm ]]; then
-    printf '[Last]\nSession=/usr/share/xsessions/xfce.desktop\n' > "$root/var/lib/sddm/state.conf"
-    chown --reference="$root/var/lib/sddm" "$root/var/lib/sddm/state.conf"
-  fi
-  scrub_sddm_plasma "$root"
-  printf '[Autologin]\nSession=xfce\n' > "$etc/sddm.conf.d/99-xfce.conf"
-  if in_root "$root" "$root/usr/local/bin" && [[ -f $root/$PROFILE && ! -L $root/$PROFILE ]]; then
-    sed -i -E 's@/usr/share/(wayland-sessions|xsessions)/plasma[^ ]*\.desktop@/usr/share/xsessions/xfce.desktop@g' "$root/$PROFILE"
-  fi
-
+  install -Dm644 "$ASSETS/mimeapps.list" -t "$skel"
+  install -Dm644 "$ASSETS/helpers.rc" -t "$skel/xfce4"
   install -Dm644 "$ASSETS"/xfconf/*.xml -t "$skel/$XFCONF"
   install -Dm644 "$ASSETS/xfconf/xfce4-desktop.xml" "$etc/xdg/$XFCONF/xfce4-desktop.xml"
   for launcher in launcher-{13..16}; do
@@ -616,7 +624,7 @@ desktop_defaults() { # root, stratum providing the applications
     fi
     install -Dm644 "$ASSETS/autostart/grok-bot-xfce.desktop" -t "$etc/xdg/autostart"
   fi
-  clean_defaults "$skel/xfce4" "$etc/xdg/$XFCONF/xfce4-desktop.xml" || die "unsafe XFCE defaults in $root"
+  clean_defaults "$skel/xfce4" "$skel/mimeapps.list" "$etc/xdg/$XFCONF/xfce4-desktop.xml" || die "unsafe XFCE defaults in $root"
 }
 
 # ================================================================ STEP 1
@@ -697,7 +705,6 @@ done
 
 step "4x install XFCE on X11"
 install_xfce "$A"
-inarch pacman -S --needed --noconfirm fuse2
 if [[ ! $P/etc -ef $A/etc ]]; then
   install -Dm644 "$A/etc/pam.d/xfce4-screensaver" "$P/etc/pam.d/xfce4-screensaver"
 fi
@@ -865,7 +872,7 @@ if [[ -d $P/usr/local/bin && ! -L $P/usr/local/bin && ! -L $P/usr/local && \
   link_bins "$P"; log "also linked AI CLIs in payload /usr/local/bin"
 fi
 cat > "$A/etc/profile.d/bayouos-ai-cli.sh" <<'EOF'
-# BayouOS 19.8.2: system-wide AI coding CLIs live in /opt/ai-cli and are
+# BayouOS 19.8.3: system-wide AI coding CLIs live in /opt/ai-cli and are
 # linked from /usr/local/bin.
 case ":$PATH:" in *:/usr/local/bin:*) ;; *) PATH="/usr/local/bin:$PATH"; export PATH ;; esac
 # Claude Code is installed root-owned for all users and cannot update itself;
@@ -1019,10 +1026,11 @@ for R in "$A" "$P"; do
   install -d -m 755 "$R/etc/bayouos" "$R/etc/pam.d"
   printf 'password\n' > "$R/etc/bayouos/signin-mode"
   chmod 644 "$R/etc/bayouos/signin-mode"
-  if [[ $R == "$A" ]]; then
-    ensure_kwallet_pam "$R/etc" "$A/usr/lib/pam.d"
-  else
-    ensure_kwallet_pam "$R/etc" "$A/etc/pam.d"
+  if [[ $R != "$A" ]]; then
+    install -Dm644 "$A/etc/pam.d/lightdm" "$R/etc/pam.d/lightdm"
+  fi
+  if ! kwallet_auth_ok "$R/etc/pam.d/lightdm" || ! kwallet_session_ok "$R/etc/pam.d/lightdm"; then
+    die "missing stock LightDM wallet rules in $R"
   fi
   "$A/$SIGNIN_APPLY" "$R/etc" || die "could not apply password-mode PAM settings to $R/etc"
 done
@@ -1082,8 +1090,33 @@ left=$(muse_scan list "$P" "$A" "$D" "$L")
 [[ -z $left ]] || die "Muse leftovers: $left"
 log "Muse removal: $(wc -l < "$MUSE_LIST") item(s) removed"
 
+step "4p remove Plasma and the old login manager"
+# Protect packages that may have been installed as dependencies in the base ISO.
+KEEP_PKGS=(kwallet kwallet-pam kdeconnect)
+inarch pacman -D --asexplicit "${KEEP_PKGS[@]}" "${XFCE_PKGS[@]}"
+# The 19.8 payload already has known db issues (waydroid entry name, semver without nodejs);
+# record them so only dependencies broken by this removal fail the build.
+dk_missing() { "$@" pacman -Dk 2>&1 | grep -E "^error: missing " | sort -u || true; }
+dk_missing inarch > "$WORK/dk-baseline.txt"
+remove=()
+for pkg in "${REMOVE_PKGS[@]}"; do
+  if inarch pacman -Q "$pkg" >/dev/null 2>&1; then remove+=("$pkg"); fi
+done
+if (( ${#remove[@]} )); then
+  # The old global theme owns the wallpaper used by XFCE and the greeter.
+  cp "$A/$WALLPAPER" "$WORK/bayouos-wallpaper.webp"
+  inarch pacman -Rns --noconfirm "${remove[@]}" || die "desktop removal failed; see pacman errors above"
+  install -Dm644 "$WORK/bayouos-wallpaper.webp" "$A/$WALLPAPER"
+fi
+dk_new=$(comm -13 "$WORK/dk-baseline.txt" <(dk_missing inarch))
+[[ -z $dk_new ]] || die "desktop removal broke dependencies: $dk_new"
+for name in "${OLD_AUTOSTART[@]}"; do
+  rm -f "$A/etc/xdg/autostart/$name.desktop"
+done
+
 step "4g clean the chroot"
 rm -f "$A/etc/sudoers.d/99-bayoubuild"
+kill_chroot_procs
 inarch userdel -r bayoubuild 2>/dev/null || inarch userdel bayoubuild
 rm -rf "$A/tmp/build"
 find "$A/var/cache/pacman/pkg" -maxdepth 1 -type f ! -iname '*tailscale*' ! -iname '*jellyfin*' -delete
@@ -1134,7 +1167,12 @@ else
 fi
 FIN=usr/local/share/bayouos/calamares/bayouos-bedrock-finalize.sh
 printf '%s\n' "${LIVE_FILES[@]}" | grep -qxF "$FIN" || LIVE_FILES+=("$FIN")
-for rel in "${LIVE_FILES[@]}"; do
+# These changes are required even with FILES overrides or an uncommitted checkout.
+LOGIN_FILES=(etc/calamares/modules/{displaymanager,services-systemd,shellprocess-etcmirror,shellprocess-passwdmerge}.conf
+  usr/local/share/bayouos/calamares/bayouos-{etc-mirror,passwdmerge}.sh "$PROFILE" "$PROFILE_UNIT")
+rm -f "$L/etc/calamares/modules/shellprocess-sddmtheme.conf" \
+  "$L/usr/local/share/bayouos/calamares/bayouos-sddmtheme.sh"
+for rel in "${LIVE_FILES[@]}" "${LOGIN_FILES[@]}"; do
   [[ -n $rel ]] || continue
   if grep -qiE 'tailscale|jellyfin' <<<"$rel"; then log "skip (protected): $rel"; continue; fi
   [[ $rel == "$OLD_WALLET_CONFIG" || $rel == "$OLD_WALLET_SCRIPT" ]] && continue
@@ -1152,9 +1190,8 @@ step "5a desktop defaults and live plasma cleanup"
 desktop_files "$A"
 desktop_defaults "$A" "$A"
 desktop_defaults "$P" "$A"
-# Live session is bare Xorg + Calamares as root (no XFCE, no SDDM, no live user).
+# Live session is bare Xorg + Calamares as root (no display manager or live user).
 remove_plasma_sessions "$L"
-scrub_sddm_plasma "$L"
 
 mkdir -p "$L/etc/systemd/system"
 ln -sfn /dev/null "$L/etc/systemd/system/systemd-firstboot.service"
@@ -1234,14 +1271,33 @@ vassert() { # label command...
   if "$@" >>"$V" 2>&1; then vlog "PASS $label"; else vlog "FAIL $label"; fail=1; fi
 }
 vassert "arch XFCE packages" chroot "$VA" /usr/bin/pacman -Q "${XFCE_PKGS[@]}"
+vassert "arch retained packages" chroot "$VA" /usr/bin/pacman -Q "${KEEP_PKGS[@]}" "${LOCAL_PKGS[@]}" chatgpt-bin
+vassert "arch no new missing dependencies" test -z "$(comm -13 "$WORK/dk-baseline.txt" <(dk_missing chroot "$VA"))"
+for pkg in "${REMOVE_PKGS[@]}"; do
+  if chroot "$VA" /usr/bin/pacman -Q "$pkg" >/dev/null 2>&1; then
+    vlog "FAIL $pkg still installed"; fail=1
+  fi
+done
+for name in "${OLD_AUTOSTART[@]}"; do
+  vassert "removed autostart $name" test ! -e "$VA/etc/xdg/autostart/$name.desktop"
+done
+for rel in "${LOGIN_FILES[@]}"; do
+  vassert "live $rel" cmp "$LIVE_TREE/$rel" "$VL/$rel"
+done
+vassert "arch KDE Connect indicator" cmp "$ASSETS/autostart/kdeconnect-indicator-xfce.desktop" \
+  "$VA/etc/xdg/autostart/kdeconnect-indicator-xfce.desktop"
+vassert "arch profile selector" cmp "$LIVE_TREE/$PROFILE" "$VA/$PROFILE"
+vassert "arch LightDM service" test -s "$VA/usr/lib/systemd/system/lightdm.service"
+for f in passwd group; do
+  vassert "arch LightDM $f" grep -q '^lightdm:' "$VA/etc/$f"
+done
 for f in "${PLASMA_SESSIONS[@]}"; do
   vassert "arch removed $f" test ! -e "$VA/usr/share/$f"
   vassert "arch no symlink $f" test ! -L "$VA/usr/share/$f"
   vassert "live removed $f" test ! -e "$VL/usr/share/$f"
   vassert "live no symlink $f" test ! -L "$VL/usr/share/$f"
 done
-vassert "arch pacman no-plasma hook" cmp "$ASSETS/bayouos-no-plasma-sessions.hook" "$VA/etc/pacman.d/hooks/bayouos-no-plasma-sessions.hook"
-for f in xsessions/xfce.desktop themes/ChromeOS-Dark/index.theme sddm/themes/ChromeOS/Main.qml \
+for f in xsessions/xfce.desktop themes/ChromeOS-Dark/index.theme xgreeters/lightdm-gtk-greeter.desktop \
          icons/{Tela,Tela-dark,Tela-light}/index.theme; do
   vassert "arch $f" test -s "$VA/usr/share/$f"
 done
@@ -1250,13 +1306,13 @@ vassert "arch default backdrop" test "$(readlink "$VA/usr/share/backgrounds/xfce
 for root in "$VA" "$VP"; do
   label=${root#"$MNT"/}
   skel=$root/etc/skel/.config
-  vassert "$label SDDM XFCE" grep -Fx Session=xfce "$root/etc/sddm.conf.d/99-xfce.conf"
-  vassert "$label SDDM ChromeOS" grep -Fx Current=ChromeOS "$root/etc/sddm.conf.d/10-bayouos.conf"
-  for f in "$root/etc/sddm.conf" "$root"/etc/sddm.conf.d/*.conf "$root/var/lib/sddm/state.conf"; do
-    if [[ -f $f ]] && grep -Ei '^[[:space:]]*Session[[:space:]]*=.*plasma' "$f"; then
-      vlog "FAIL Plasma still selected in $f"; fail=1
-    fi
-  done
+  vassert "$label LightDM enabled" test "$(readlink "$root/$DM_LINK")" = /usr/lib/systemd/system/lightdm.service
+  vassert "$label profile unit" cmp "$LIVE_TREE/$PROFILE_UNIT" "$root/$PROFILE_UNIT"
+  vassert "$label LightDM seat" cmp "$ASSETS/50-bayouos.conf" "$root/etc/lightdm/lightdm.conf.d/50-bayouos.conf"
+  vassert "$label GTK greeter" cmp "$ASSETS/lightdm-gtk-greeter.conf" "$root/etc/lightdm/lightdm-gtk-greeter.conf"
+  vassert "$label no kdeglobals" test ! -e "$skel/kdeglobals"
+  vassert "$label MIME defaults" cmp "$ASSETS/mimeapps.list" "$skel/mimeapps.list"
+  vassert "$label XFCE helpers" cmp "$ASSETS/helpers.rc" "$skel/xfce4/helpers.rc"
   for f in "$ASSETS"/xfconf/*.xml; do
     vassert "$label ${f##*/}" cmp "$f" "$skel/$XFCONF/${f##*/}"
   done
@@ -1264,17 +1320,17 @@ for root in "$VA" "$VP"; do
     vassert "$label ${f##*/}" cmp "$f" "$skel/xfce4/${f#"$ASSETS"/}"
   done
   vassert "$label XDG wallpaper" cmp "$ASSETS/xfconf/xfce4-desktop.xml" "$root/etc/xdg/$XFCONF/xfce4-desktop.xml"
-  vassert "$label sanitized XFCE defaults" clean_defaults "$skel/xfce4" "$root/etc/xdg/$XFCONF/xfce4-desktop.xml"
+  vassert "$label sanitized XFCE defaults" clean_defaults "$skel/xfce4" "$skel/mimeapps.list" "$root/etc/xdg/$XFCONF/xfce4-desktop.xml"
   if [[ $root != "$VA" ]]; then
     vassert "$label release" grep -Fx "BAYOUOS_PATCH_VERSION=$NEW_VERSION" "$root/etc/bayouos-release-patch"
   fi
 done
-for f in "$VL/etc/sddm.conf" "$VL"/etc/sddm.conf.d/*.conf "$VL/var/lib/sddm/state.conf"; do
-  if [[ -f $f ]] && grep -Ei '^[[:space:]]*Session[[:space:]]*=.*plasma' "$f"; then
-    vlog "FAIL Plasma still selected in $f"; fail=1
-  fi
-done
 vassert "live release" grep -Fx "BAYOUOS_PATCH_VERSION=$NEW_VERSION" "$VL/etc/bayouos-release-patch"
+for bin in /usr/bin/{grok-bot,cursor,antigravity-app,antigravity-ide,1password,op,chatgpt,kdeconnect-indicator} \
+           /usr/local/bin/{codex,claude,agy,cursor-agent,grok}; do
+  vassert "arch executable $bin" chroot "$VA" /usr/bin/test -x "$bin"
+done
+vassert "arch Grok Bot autostart" cmp "$ASSETS/autostart/grok-bot-xfce.desktop" "$VA/etc/xdg/autostart/grok-bot-xfce.desktop"
 vlog "Grok Bot $EXP_GROKBOT signed package SHA256: $bot_sha"
 vassert "Grok Bot XFCE autostart" cmp "$ASSETS/autostart/grok-bot-xfce.desktop" "$VP/etc/xdg/autostart/grok-bot-xfce.desktop"
 chk_mode "$VA/usr/local/bin/grok-bot-keepalive" "755 0:0"
@@ -1312,6 +1368,7 @@ if grep -qxF 'Include = /etc/pacman.d/openai-chatgpt.conf' "$VA/etc/pacman.conf"
   vlog "OK   [openai-chatgpt] repo registered"
 else vlog "FAIL [openai-chatgpt] repo not registered"; fail=1; fi
 VD=$MNT/payload/bedrock/strata/debian
+vassert "Claude desktop executable" test -x "$VD/usr/bin/claude-desktop"
 cdv=$(awk -v RS= '/(^|\n)Package: claude-desktop\n/ && /\nStatus: install ok installed/' "$VD/var/lib/dpkg/status" 2>/dev/null \
       | sed -n 's/^Version: //p' | head -n1)
 if [[ $cdv == "$CLAUDE_DESKTOP_VER" ]]; then vlog "OK   claude-desktop $cdv (Debian stratum)"; else vlog "FAIL claude-desktop '$cdv' != $CLAUDE_DESKTOP_VER"; fail=1; fi
@@ -1373,19 +1430,18 @@ for root in "$VA" "$VP"; do
   done
   chk_mode "$root/etc/bayouos/signin-mode" "644 0:0"
   vassert "${root#"$MNT"/} defaults to password mode" cmp -s "$root/etc/bayouos/signin-mode" <(printf 'password\n')
-  for svc in sddm kde; do
-    vassert "${root#"$MNT"/} $svc wallet auth" kwallet_auth_ok "$root/etc/pam.d/$svc"
-    vassert "${root#"$MNT"/} $svc wallet session auto_start" kwallet_session_ok "$root/etc/pam.d/$svc"
-  done
+  vassert "LightDM wallet auth" kwallet_auth_ok "$root/etc/pam.d/lightdm"
+  vassert "LightDM wallet session" kwallet_session_ok "$root/etc/pam.d/lightdm"
+  vassert "XFCE lock screen PAM" test -s "$root/etc/pam.d/xfce4-screensaver"
 done
 
 check_signin_mode() { # mode test-root
   local mode=$1 test_root=$2 svc want
   printf '%s\n' "$mode" > "$test_root/etc/bayouos/signin-mode" || return 1
   "$VA/$SIGNIN_APPLY" "$test_root/etc" || return 1
-  for svc in sddm kde xfce4-screensaver sudo polkit-1; do
+  for svc in lightdm xfce4-screensaver sudo polkit-1; do
     want=0
-    if [[ $mode == pin || ( $mode == both && ( $svc == sddm || $svc == kde || $svc == xfce4-screensaver ) ) ]]; then want=1; fi
+    if [[ $mode == pin || ( $mode == both && ( $svc == lightdm || $svc == xfce4-screensaver ) ) ]]; then want=1; fi
     if grep -qs '# bayouos-signin$' "$test_root/etc/pam.d/$svc"; then
       [[ $want == 0 ]] || continue
       echo "$mode: unexpected BayouOS PAM rules in $svc"

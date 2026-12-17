@@ -1,3 +1,16 @@
+# BayouOS 19.8.3 changes
+
+- Bind the Arch and Debian chroot roots before mounting system directories.
+  This gives pacman a mount point for its cache space check.
+- Replace Plasma and SDDM with XFCE on X11 and the LightDM GTK greeter.
+  Keep KWallet, KDE Connect, the BayouOS wallpaper and the AI tools.
+  Check Arch dependencies after removal and again on the finished image.
+- Add GTK desktop utilities, Mugshot and XFCE file associations. The live
+  installer runs directly on Xorg. First boot selects XFCE on desktops and
+  Gamescope on Claw devices.
+- Apply the selected sign-in mode to LightDM and the XFCE screensaver.
+  Keep wallet unlock on both the password and PIN login paths.
+
 # BayouOS 19.8.2 changes (compared with 19.8)
 
 ## XFCE on X11
