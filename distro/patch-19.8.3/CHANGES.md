@@ -10,6 +10,20 @@
   Gamescope on Claw devices.
 - Apply the selected sign-in mode to LightDM and the XFCE screensaver.
   Keep wallet unlock on both the password and PIN login paths.
+- Update ChatGPT desktop (`chatgpt-bin`) to `26.1212.42035-1` (latest official
+  OpenAI "ChatGPT for Linux" preview, bundling ChatGPT + Codex; sha256-pinned
+  and detached-signature verified with key
+  `3BFA0E4AE8B8CC16A2D9BA684A3B4A566C4660E4`).
+- Update Claude Desktop (`claude-desktop` in the Debian stratum) to
+  `19.28495.1` (latest official Anthropic Linux beta; apt-verified and
+  .deb sha256-pinned).
+- Add Muse for Linux (`muse-for-linux` `0.1.0.r1.g55e6d58-1`), a pinned
+  unofficial Electron wrapper for Meta Muse Web
+  (`itonia149/muse-for-linux` commit `55e6d5842cf82b6e5af47f8f549412d91fd10f59`),
+  built from `distro/aur/muse-for-linux/PKGBUILD` after removing the 19.8 Muse
+  Chromium web-app. Step 8 verifies `--version` for `chatgpt`, `claude-desktop`,
+  and `electron`, plus the `muse-for-linux` launcher, `src/main.js`, and
+  `.desktop` entry.
 
 # BayouOS 19.8.2 changes (compared with 19.8)
 

@@ -1,0 +1,45 @@
+# BayouOS local package: Muse for Linux (unofficial Electron wrapper for Meta Muse Web).
+# Upstream: https://github.com/itonia149/muse-for-linux
+# Pinned to commit 55e6d5842cf82b6e5af47f8f549412d91fd10f59 (tag v0.1.0 + checksum fix).
+# Verification: sha256 pin only; upstream offers no signature for the archive tarball.
+pkgname=muse-for-linux
+_commit=55e6d5842cf82b6e5af47f8f549412d91fd10f59
+pkgver=0.1.0.r1.g55e6d58
+pkgrel=1
+pkgdesc='Unofficial Electron wrapper for Meta Muse Web'
+arch=(any)
+url='https://github.com/itonia149/muse-for-linux'
+license=(MIT)
+depends=(electron hicolor-icon-theme)
+source=("muse-for-linux-${_commit}.tar.gz::https://github.com/itonia149/muse-for-linux/archive/${_commit}.tar.gz")
+sha256sums=('0874813d9244da674d3f6013fadbc729e974092b1ccc6aed57686c5b7ae96000')
+
+package() {
+  cd "$srcdir/muse-for-linux-$_commit"
+
+  # Application sources (no node_modules: electron comes from the system dep)
+  install -d "$pkgdir/usr/lib/$pkgname"
+  cp -r src assets "$pkgdir/usr/lib/$pkgname/"
+  install -Dm644 package.json "$pkgdir/usr/lib/$pkgname/package.json"
+
+  # Launcher script running the app with system electron
+  install -d "$pkgdir/usr/bin"
+  cat > "$pkgdir/usr/bin/$pkgname" <<EOF
+#!/bin/sh
+exec electron /usr/lib/$pkgname "\$@"
+EOF
+  chmod 755 "$pkgdir/usr/bin/$pkgname"
+
+  # Desktop entry (deliberately no MimeType= handler: not replacing the user's browser)
+  install -Dm644 "packaging/$pkgname.desktop" \
+    "$pkgdir/usr/share/applications/$pkgname.desktop"
+
+  # Icons into hicolor
+  for size in 16 32 48 64 128 256 512; do
+    install -Dm644 "assets/icons/$pkgname-$size.png" \
+      "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/$pkgname.png"
+  done
+  install -Dm644 "assets/$pkgname.svg" \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/$pkgname.svg"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

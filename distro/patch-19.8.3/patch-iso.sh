@@ -33,14 +33,19 @@
 #    https://cursor.com/install script (no signature is offered upstream).
 #  * Desktop apps cursor 3.33.38, antigravity-ide 2.10.0, antigravity 2.39.0:
 #    sha256 pins in distro/aur/*/PKGBUILD (no vendor signature for these files).
-#  * ChatGPT desktop (chatgpt-bin 26.1204.51411-1): OpenAI's Arch repo, as used
-#    by https://persistent.oaistatic.com/codex-app-prod/linux/install-arch.sh;
+#  * ChatGPT desktop (chatgpt-bin 26.1212.42035-1, bundles ChatGPT + Codex):
+#    OpenAI's Arch repo, as used by
+#    https://persistent.oaistatic.com/codex-app-prod/linux/install-arch.sh;
 #    package sha256 pinned + detached .sig verified against the repository key,
 #    fingerprint 3BFA0E4AE8B8CC16A2D9BA684A3B4A566C4660E4.
-#  * Claude desktop 18.57950.2: Anthropic's apt repo (Debian/Ubuntu only, so it
+#  * Claude desktop 19.28495.1: Anthropic's apt repo (Debian/Ubuntu only, so it
 #    goes into the Debian stratum); key fingerprint
 #    31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE, apt verifies Release.gpg ->
 #    Packages -> .deb, and the .deb sha256 is pinned here as well.
+#  * Muse for Linux (muse-for-linux 0.1.0.r1.g55e6d58-1): unofficial Electron
+#    wrapper for Meta Muse Web (https://github.com/itonia149/muse-for-linux,
+#    commit 55e6d5842cf82b6e5af47f8f549412d91fd10f59); sha256 pin in
+#    distro/aur/muse-for-linux/PKGBUILD (no upstream signature).
 # ---------------------------------------------------------------------------
 set -euo pipefail
 umask 022
@@ -59,19 +64,20 @@ EXP_GROKBOT=1.11.3
 EXP_CURSOR=3.33.38
 EXP_AGIDE=2.10.0
 EXP_AGAPP=2.39.0
+EXP_MUSE=0.1.0.r1.g55e6d58
 
-CHATGPT_VER=26.1204.51411-1
-CHATGPT_BASE=https://persistent.oaistatic.com/codex-app-prod/linux/arch/26.1204.51411
+CHATGPT_VER=26.1212.42035-1
+CHATGPT_BASE=https://persistent.oaistatic.com/codex-app-prod/linux/arch/26.1212.42035
 CHATGPT_PKG=chatgpt-bin-${CHATGPT_VER}-x86_64.pkg.tar.zst
 CHATGPT_URL=${CHATGPT_BASE}/x86_64/${CHATGPT_PKG}
 CHATGPT_KEY_URL=${CHATGPT_BASE}/repository-signing-key.gpg
-CHATGPT_SHA256=702faa3197ea45943d8d814efc8853d5128731a242d2fae3abe5c13fa8444e6e
+CHATGPT_SHA256=8a8961e64d9c40a33852b007b9b3cb032a553af9368c3385dd93e4468549f672
 CHATGPT_KEY_FPR=3BFA0E4AE8B8CC16A2D9BA684A3B4A566C4660E4
 
-CLAUDE_DESKTOP_VER=18.57950.2
+CLAUDE_DESKTOP_VER=19.28495.1
 CLAUDE_DESKTOP_KEY_URL=https://downloads.claude.ai/claude-desktop/key.asc
 CLAUDE_DESKTOP_KEY_FPR=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
-CLAUDE_DESKTOP_SHA256=de426079f44620487d159b368d3129ebd6bd88d9756ef9dceb4104896dbbb8f4
+CLAUDE_DESKTOP_SHA256=ee0369ee509df6869a6181ea3cf25d0815a8fb802899ab5951b262e468f5b011
 CLAUDE_DESKTOP_LIST='deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/claude-desktop-archive-keyring.asc] https://downloads.claude.ai/claude-desktop/apt/stable stable main'
 
 CODEX_VER=0.175.0
@@ -274,10 +280,16 @@ indeb() { chroot "$D" /usr/bin/env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/s
 # ---- Muse removal (owner-approved). Exact name patterns only:
 # ^muse$ or ^muse[-_.] (case-insensitive), muse*.service/.timer units whose
 # name is muse or muse[-_.@]..., and .desktop files whose Exec= has the word
-# 'muse' or whose Name= is exactly Muse. Never 'museum', 'gst-plugins', ...
-is_muse_name() { local n=${1,,}; [[ $n =~ ^\.?muse($|[-_.]) ]]; }
+# 'muse' or whose Name= is exactly Muse. Never 'museum', 'gst-plugins', or the
+# new 'muse-for-linux' Electron wrapper package.
+is_muse_name() {
+  local n=${1,,}
+  [[ $n == muse-for-linux || $n == muse-for-linux[-.]* ]] && return 1
+  [[ $n =~ ^\.?muse($|[-_.]) ]]
+}
 is_muse_desktop() { # file
   [[ -f $1 ]] || return 1
+  [[ $(basename "$1") == muse-for-linux.desktop ]] && return 1
   grep -i '^Exec=' "$1" 2>/dev/null | grep -qiw muse && return 0
   grep -qixE 'Name=Muse' "$1" 2>/dev/null
 }
@@ -314,7 +326,7 @@ muse_scan() {
       in_root "$R" "$R/$dir" || continue
       for f in "$R/$dir"/* "$R/$dir"/.[!.]*; do
         [[ -e $f || -L $f ]] || continue
-        case ${f,,} in *tailscale*|*jellyfin*) continue ;; esac
+        case ${f,,} in *tailscale*|*jellyfin*|*muse-for-linux*) continue ;; esac
         if is_muse_name "$(basename "$f")" || { [[ $f == *.desktop ]] && is_muse_desktop "$f"; }; then
           echo "$f"
           if [[ $mode == rm ]]; then rm -rf "$f"; fi
@@ -325,13 +337,13 @@ muse_scan() {
       in_root "$R" "$R/$dir" || continue
       find "$R/$dir" -maxdepth 2 \( -type f -o -type l \) -regextype posix-extended \
         -iregex '.*/muse([-_.@][^/]*)?\.(service|timer)' -print | while read -r f; do
-          case ${f,,} in *tailscale*|*jellyfin*) continue ;; esac
+          case ${f,,} in *tailscale*|*jellyfin*|*muse-for-linux*) continue ;; esac
           echo "$f"; if [[ $mode == rm ]]; then rm -f "$f"; fi; done
     done
     for dir in "${MUSE_ICON_DIRS[@]}"; do
       in_root "$R" "$R/$dir" || continue
       find "$R/$dir" \( -type f -o -type l \) -iname 'muse.*' -print | while read -r f; do
-          case ${f,,} in *tailscale*|*jellyfin*) continue ;; esac
+          case ${f,,} in *tailscale*|*jellyfin*|*muse-for-linux*) continue ;; esac
           echo "$f"; if [[ $mode == rm ]]; then rm -f "$f"; fi; done
     done
   done
@@ -1078,7 +1090,7 @@ step "4m remove Muse (Chromium web-app launcher from 19.8; owner-approved)"
 mapfile -t MUSE_PKGS < <(inarch pacman -Qq | grep -iE '^muse($|[-_.])' || true)
 for pkg in "${MUSE_PKGS[@]}"; do
   [[ -n $pkg ]] || continue
-  case ${pkg,,} in *tailscale*|*jellyfin*) continue ;; esac
+  case ${pkg,,} in *tailscale*|*jellyfin*|muse-for-linux) continue ;; esac
   inarch pacman -Rns --noconfirm "$pkg"
   echo "pacman -Rns $pkg (Arch stratum)" >> "$MUSE_LIST"; log "removed package $pkg"
 done
@@ -1089,6 +1101,22 @@ done < <(muse_scan rm "$P" "$A" "$D" "$L")
 left=$(muse_scan list "$P" "$A" "$D" "$L")
 [[ -z $left ]] || die "Muse leftovers: $left"
 log "Muse removal: $(wc -l < "$MUSE_LIST") item(s) removed"
+
+step "4n Muse for Linux (muse-for-linux $EXP_MUSE)"
+[[ -f $REPO/distro/aur/muse-for-linux/PKGBUILD ]] || die "missing $REPO/distro/aur/muse-for-linux"
+rm -rf "$A/tmp/build/muse-for-linux" "$A/tmp/build/muse-out"
+cp -a "$REPO/distro/aur/muse-for-linux" "$A/tmp/build/muse-for-linux"
+inarch chown -R bayoubuild: /tmp/build/muse-for-linux
+build_local_pkg muse-for-linux /tmp/build/muse-out
+MUSE_BUILT=()
+shopt -s nullglob
+for f in "$A"/tmp/build/muse-out/*.pkg.tar.*; do [[ $f == *.sig ]] || MUSE_BUILT+=("/tmp/build/muse-out/$(basename "$f")"); done
+shopt -u nullglob
+[[ ${#MUSE_BUILT[@]} == 1 ]] || die "expected 1 built muse-for-linux package, got ${#MUSE_BUILT[@]}"
+inarch pacman -U --noconfirm "${MUSE_BUILT[@]}"
+got=$(inarch pacman -Q muse-for-linux | awk '{print $2}')
+[[ ${got%-*} == "$EXP_MUSE" ]] || die "muse-for-linux version $got != $EXP_MUSE"
+log "installed muse-for-linux $got"
 
 step "4p remove Plasma and the old login manager"
 # Protect packages that may have been installed as dependencies in the base ISO.
@@ -1271,7 +1299,7 @@ vassert() { # label command...
   if "$@" >>"$V" 2>&1; then vlog "PASS $label"; else vlog "FAIL $label"; fail=1; fi
 }
 vassert "arch XFCE packages" chroot "$VA" /usr/bin/pacman -Q "${XFCE_PKGS[@]}"
-vassert "arch retained packages" chroot "$VA" /usr/bin/pacman -Q "${KEEP_PKGS[@]}" "${LOCAL_PKGS[@]}" chatgpt-bin
+vassert "arch retained packages" chroot "$VA" /usr/bin/pacman -Q "${KEEP_PKGS[@]}" "${LOCAL_PKGS[@]}" chatgpt-bin muse-for-linux
 vassert "arch no new missing dependencies" test -z "$(comm -13 "$WORK/dk-baseline.txt" <(dk_missing chroot "$VA"))"
 for pkg in "${REMOVE_PKGS[@]}"; do
   if chroot "$VA" /usr/bin/pacman -Q "$pkg" >/dev/null 2>&1; then
@@ -1326,7 +1354,7 @@ for root in "$VA" "$VP"; do
   fi
 done
 vassert "live release" grep -Fx "BAYOUOS_PATCH_VERSION=$NEW_VERSION" "$VL/etc/bayouos-release-patch"
-for bin in /usr/bin/{grok-bot,cursor,antigravity-app,antigravity-ide,1password,op,chatgpt,kdeconnect-indicator} \
+for bin in /usr/bin/{grok-bot,cursor,antigravity-app,antigravity-ide,1password,op,chatgpt,muse-for-linux,kdeconnect-indicator} \
            /usr/local/bin/{codex,claude,agy,cursor-agent,grok}; do
   vassert "arch executable $bin" chroot "$VA" /usr/bin/test -x "$bin"
 done
@@ -1360,7 +1388,8 @@ for f in usr/bin/bw usr/bin/bitwarden-desktop opt/Bitwarden; do
   for root in "$VA" "$MNT/payload"; do [[ -e $root/$f ]] && { vlog "FAIL leftover $root/$f"; fail=1; }; done
 done
 for pv in "1password-$EXP_1PASSWORD" "1password-cli-$EXP_OPCLI" "grok-bot-$EXP_GROKBOT" \
-          "cursor-$EXP_CURSOR" "antigravity-ide-$EXP_AGIDE" "antigravity-$EXP_AGAPP"; do
+          "cursor-$EXP_CURSOR" "antigravity-ide-$EXP_AGIDE" "antigravity-$EXP_AGAPP" \
+          "muse-for-linux-$EXP_MUSE"; do
   if compgen -G "$LOCALDB/$pv-*" >/dev/null; then vlog "OK   $(basename "$(compgen -G "$LOCALDB/$pv-*" | head -n1)")"; else vlog "FAIL $pv not installed"; fail=1; fi
 done
 if [[ -d $LOCALDB/chatgpt-bin-$CHATGPT_VER ]]; then vlog "OK   chatgpt-bin-$CHATGPT_VER"; else vlog "FAIL chatgpt-bin $CHATGPT_VER not installed"; fail=1; fi
@@ -1377,6 +1406,28 @@ if [[ -f $VD/etc/apt/sources.list.d/claude-desktop.list && -f $VD/usr/share/keyr
 else
   vlog "FAIL claude-desktop apt source/keyring missing"; fail=1
 fi
+# Launch checks (read-only squashfs mounts; HOME=/nonexistent leaves no files in the image)
+if chatgpt_out=$(timeout 60 chroot "$VA" /usr/bin/env -i HOME=/nonexistent PATH=/usr/bin:/bin /usr/bin/chatgpt --version </dev/null 2>&1) \
+   && grep -qF -- "${CHATGPT_VER%-*}" <<<"$chatgpt_out"; then
+  vlog "PASS chatgpt --version ($(head -n1 <<<"$chatgpt_out"))"
+else
+  vlog "FAIL chatgpt --version (want ${CHATGPT_VER%-*}): $chatgpt_out"; fail=1
+fi
+if claude_out=$(timeout 60 chroot "$VD" /usr/bin/env -i HOME=/nonexistent PATH=/usr/bin:/bin /usr/bin/claude-desktop --version </dev/null 2>/dev/null) \
+   && grep -qF -- "$CLAUDE_DESKTOP_VER" <<<"$claude_out"; then
+  vlog "PASS claude-desktop --version ($(head -n1 <<<"$claude_out"))"
+else
+  vlog "FAIL claude-desktop --version (want $CLAUDE_DESKTOP_VER): $claude_out"; fail=1
+fi
+if electron_out=$(timeout 60 chroot "$VA" /usr/bin/env -i HOME=/nonexistent PATH=/usr/bin:/bin /usr/bin/electron --version </dev/null 2>&1) \
+   && [[ -n $electron_out ]]; then
+  vlog "PASS electron --version ($(head -n1 <<<"$electron_out"))"
+else
+  vlog "FAIL electron --version: $electron_out"; fail=1
+fi
+vassert "muse-for-linux launcher" test -x "$VA/usr/bin/muse-for-linux"
+vassert "muse-for-linux main.js" test -f "$VA/usr/lib/muse-for-linux/src/main.js"
+vassert "muse-for-linux desktop" test -f "$VA/usr/share/applications/muse-for-linux.desktop"
 desk_ok() { # label root glob...
   local label=$1 root=$2 g m; shift 2
   for g in "$@"; do
@@ -1392,12 +1443,13 @@ desk_ok antigravity-ide "$VA" antigravity-ide.desktop
 desk_ok antigravity     "$VA" antigravity.desktop
 desk_ok chatgpt         "$VA" '*chatgpt*.desktop'
 desk_ok claude-desktop  "$VD" '*claude*.desktop'
+desk_ok muse-for-linux  "$VA" muse-for-linux.desktop
 shopt -u nocaseglob
 vlog "--- Muse removed during patching ---"
 if [[ -s $MUSE_LIST ]]; then tee -a "$V" < "$MUSE_LIST"; else vlog "(nothing matched)"; fi
 left=$(muse_scan list "$MNT/payload" "$VA" "$VD" "$MNT/live")
 if [[ -z $left ]]; then vlog "OK   no Muse left"; else vlog "FAIL Muse leftovers:"; vlog "$left"; fail=1; fi
-if [[ -n $(find "$LOCALDB" -maxdepth 1 -iname 'muse[-_.]*' -print -quit) ]]; then vlog "FAIL muse package still installed"; fail=1; fi
+if [[ -n $(find "$LOCALDB" -maxdepth 1 -iname 'muse[-_.]*' ! -iname 'muse-for-linux-*' -print -quit) ]]; then vlog "FAIL muse package still installed"; fail=1; fi
 left=$(nologin_scan "$MNT/payload" "$VA" "$VD" "$MNT/live")
 if [[ -z $left ]]; then vlog "OK   no app logins/state in /root or /etc/skel"; else vlog "FAIL app state baked in:"; vlog "$left"; fail=1; fi
 for b in codex/codex claude/claude antigravity/antigravity cursor-agent/cursor-agent; do
@@ -1478,7 +1530,7 @@ for root in "$VA" "$VL"; do
   vassert "${root#"$MNT"/} unix_chkpwd present" test "$found" = 1
 done
 vlog "pins: codex $CODEX_VER, claude $CLAUDE_VER, antigravity $AGY_VER, cursor-agent $CURSOR_VER"
-vlog "desktop apps: cursor $EXP_CURSOR, antigravity-ide $EXP_AGIDE, antigravity $EXP_AGAPP, chatgpt-bin $CHATGPT_VER, claude-desktop $CLAUDE_DESKTOP_VER"
+vlog "desktop apps: cursor $EXP_CURSOR, antigravity-ide $EXP_AGIDE, antigravity $EXP_AGAPP, chatgpt-bin $CHATGPT_VER, claude-desktop $CLAUDE_DESKTOP_VER, muse-for-linux $EXP_MUSE"
 umount "$MNT/payload"; umount "$MNT/live"; umount "$MNT/iso"
 [[ $fail == 0 ]] || die "verification failed, see $V"
 vlog "RESULT: PASS"

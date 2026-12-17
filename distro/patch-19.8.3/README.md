@@ -10,6 +10,10 @@ Use a fresh workdir. Both chroots bind their own root before mounting system
 directories so pacman can check free space. The installed desktop uses XFCE
 on X11 and LightDM with the GTK greeter. Claw hardware defaults to Gamescope.
 The live installer continues to run directly on Xorg.
+AI desktop apps are updated to ChatGPT desktop `26.1212.42035-1` (bundles
+ChatGPT + Codex), Claude Desktop `19.28495.1`, and Muse for Linux
+`0.1.0.r1.g55e6d58-1` (pinned unofficial Electron wrapper for Meta Muse Web,
+built after removing the 19.8 Muse Chromium web-app).
 
 ## Requirements
 
@@ -88,17 +92,20 @@ the script, and a trap unmounts everything it mounted.
    - also builds and installs the desktop apps cursor 3.33.38,
      antigravity-ide 2.10.0 and antigravity 2.39.0 the same way (sha256 pins
      only; the vendors offer no signature for these files)
-   - installs ChatGPT desktop (`chatgpt-bin` 26.1204.51411-1, a preview, about
-     1.6 GB installed) from OpenAI's Arch repo. It checks the sha256 pin, the
-     key fingerprint and the detached signature on the host, then runs
-     `pacman-key --add/--lsign-key` and `pacman -U` in the chroot. It
-     registers `[openai-chatgpt]` for updates without running `-Syu`.
-   - removes Muse (see CHANGES.md) and records every removed path
+   - installs ChatGPT desktop (`chatgpt-bin` 26.1212.42035-1, a preview that
+     bundles ChatGPT + Codex, about 1.6 GB installed) from OpenAI's Arch repo.
+     It checks the sha256 pin, the key fingerprint and the detached signature on
+     the host, then runs `pacman-key --add/--lsign-key` and `pacman -U` in the
+     chroot. It registers `[openai-chatgpt]` for updates without running `-Syu`.
+   - removes the old 19.8 Muse Chromium web-app (see CHANGES.md) and records
+     every removed path, then builds and installs Muse for Linux
+     (`muse-for-linux` 0.1.0.r1.g55e6d58-1, pinned Electron wrapper for Meta
+     Muse Web) via `makepkg` + `pacman -U`
    - removes Plasma and the old greeter after installing the replacement
      apps, preserves the wallpaper and checks dependencies with `pacman -Dk`
    - cleans up the build user, its sudoers entry, the build dir and the pacman
      cache, and restores resolv.conf
-   - installs Claude Desktop (`claude-desktop` 18.57950.2, beta,
+   - installs Claude Desktop (`claude-desktop` 19.28495.1, beta,
      Debian/Ubuntu only) with apt in a chroot of the **Debian stratum**. The
      chroot uses a temporary `policy-rc.d`. It checks the key fingerprint and
      the .deb sha256, and skips recommends. Cowork needs
@@ -114,9 +121,11 @@ the script, and a trap unmounts everything it mounted.
    so keep that file in place. Checks that the volume id and the El Torito boot
    table match the original.
 8. Loop-mounts the new ISO and checks it. The results go to `outdir/VERIFY.txt`.
-   This covers the versions and `.desktop` entries of every desktop app, the
-   list of removed Muse paths with a check that none remain, and a check that
-   no app logins or state exist under `/root` or `/etc/skel`.
+   This covers the versions, `.desktop` entries and chroot `--version`/launch
+   checks of the desktop apps (`chatgpt`, `claude-desktop`, `electron` +
+   `muse-for-linux` files), the list of removed old Muse paths with a check
+   that none remain (while keeping `muse-for-linux`), and a check that no app
+   logins or state exist under `/root` or `/etc/skel`.
    It checks the Arch XFCE packages, dependencies, LightDM settings, themes, wallpaper,
    panel launchers, sanitized channels and Grok Build files. It checks the sign-in files and installer sequence, both KWallet
    configurations, the scripts' syntax, and the setuid bits for the PIN
