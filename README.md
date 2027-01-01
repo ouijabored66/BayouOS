@@ -18,7 +18,38 @@ echo "f73d48c262f4e381c4014a29975e056333d83344fe6bc90535f678bf322776e2  bayouos-
 
 Archive.org can take a while to turn the upload into a working download. The item page above is the stable link.
 
+Release notes: https://github.com/ouijabored66/BayouOS/releases/tag/v19.8.3-fixed15
+
 Write the ISO to a USB stick, boot it, and run the installer.
+
+## Enable Debian
+
+fixed15 shows and enables Debian at boot. Check it:
+
+```bash
+brl status debian
+```
+
+If that does not say `debian: enabled`, run:
+
+```bash
+brl show debian
+brl enable debian
+```
+
+Open a Debian terminal with:
+
+```bash
+strat debian bash
+```
+
+`apt` is Debian's package command. From that shell, or from the normal terminal:
+
+```bash
+sudo apt update
+```
+
+sudo asks for your password. Your user must be in the `wheel` group, which the installer sets up.
 
 ## fixed15
 
