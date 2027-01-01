@@ -1,17 +1,32 @@
 # BayouOS
-A custom Arch-based Linux distro on Bedrock Linux with a native Debian stratum, KDE Plasma, and one image for desktop and handheld gaming.
+
+Arch plus Bedrock Linux, with a Debian stratum, XFCE, and the Calamares installer.
 
 ## Download
 
-**BayouOS 19.8 — download from the [v19.8 release](https://github.com/ouijabored66/bayouos/releases/tag/v19.8).**
+**BayouOS 19.8.3 fixed15** is on the Internet Archive:
 
-The ISO is 15,604,318,208 bytes — too large for one GitHub release file, and a single-file upload to SourceForge or the Internet Archive over my connection would take far too long — so the release carries it in parts of about 1.95 GB each. Download all the `bayouos-19.8.iso.part-*` files plus `SHA256SUMS` from the release, then:
+https://archive.org/details/bayouos-19.8.3-fixed15
 
+The ISO is 18,785,107,968 bytes. Pull it in parallel:
+
+```bash
+aria2c -x 16 -s 16 -k 1M -o bayouos-19.8.3-fixed15.iso \
+  "https://archive.org/download/bayouos-19.8.3-fixed15/bayouos-19.8.3-fixed15.iso"
+echo "f73d48c262f4e381c4014a29975e056333d83344fe6bc90535f678bf322776e2  bayouos-19.8.3-fixed15.iso" | sha256sum -c
 ```
-cat bayouos-19.8.iso.part-* > bayouos-19.8.iso
-sha256sum -c SHA256SUMS
-```
 
-SHA256: `3924420d7ff1ffae3e50f6b68f591bdd9e9d0b45bc13bd935d07140b0d2e07b4`
+Archive.org can take a while to turn the upload into a working download. The item page above is the stable link.
 
-Write the joined ISO to a USB stick, boot it, and run the installer. See the release notes for details and license terms.
+Write the ISO to a USB stick, boot it, and run the installer.
+
+## fixed15
+
+An unattended install passed all 9 checks on 2027-01-01.
+
+- Debian is shown and enabled at boot. Members of `wheel` can `sudo apt`. A boot service restores the `messagebus` group so `dpkg` can finish.
+- Bluetooth is enabled, and Blueman is on the bottom panel.
+- OpenDeck 2.14.4 is installed, starts at login, and includes the VSDINSIDE Stream Dock plugin plus the USB permission rule.
+- ai-desktop 0.5.0, systemd linger, OpenBot 0.98.1 autostart, and xfce4-terminal autostart are included. Grok Bot does not autostart. Battle.net is preinstalled through Wine.
+
+SHA256: `f73d48c262f4e381c4014a29975e056333d83344fe6bc90535f678bf322776e2`
