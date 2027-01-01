@@ -4,9 +4,11 @@ Arch plus Bedrock Linux, with a Debian stratum, XFCE, and the Calamares installe
 
 ## Download
 
-**BayouOS 19.8.3 fixed15** is on the Internet Archive:
+**BayouOS 19.8.3 fixed15** is live on the Internet Archive:
 
-https://archive.org/details/bayouos-19.8.3-fixed15
+https://archive.org/download/bayouos-19.8.3-fixed15/bayouos-19.8.3-fixed15.iso
+
+Item page: https://archive.org/details/bayouos-19.8.3-fixed15
 
 The ISO is 18,785,107,968 bytes. Pull it in parallel:
 
@@ -15,8 +17,6 @@ aria2c -x 16 -s 16 -k 1M -o bayouos-19.8.3-fixed15.iso \
   "https://archive.org/download/bayouos-19.8.3-fixed15/bayouos-19.8.3-fixed15.iso"
 echo "f73d48c262f4e381c4014a29975e056333d83344fe6bc90535f678bf322776e2  bayouos-19.8.3-fixed15.iso" | sha256sum -c
 ```
-
-Archive.org can take a while to turn the upload into a working download. The item page above is the stable link.
 
 Release notes: https://github.com/ouijabored66/BayouOS/releases/tag/v19.8.3-fixed15
 
